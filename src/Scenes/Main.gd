@@ -317,15 +317,18 @@ func reset_camera() -> void:
 
 ## Handle tile click to show coordinate
 func handle_tile_click(screen_pos: Vector2) -> void:
-	# Get the tile coordinate at mouse position
-	var coord = coordinate_display.get_tile_at_position(screen_pos)
+	# Get the tile coordinate at mouse position, passing camera for accurate conversion
+	var coord = coordinate_display.get_tile_at_position(screen_pos, camera)
 
 	if coord:
 		# Show coordinate for clicked tile
 		coordinate_display.show_single_coordinate(coord)
+		# Print to output for verification
+		print("==> CLICKED TILE COORDINATE: (%d, %d)" % [coord.q, coord.r])
 	else:
 		# Clicked on empty space, hide coordinate
 		coordinate_display.hide_single_coordinate()
+		print("==> Clicked outside map area")
 
 ## Generate 3 random maps and save them
 func generate_random_maps(count: int = 3) -> void:

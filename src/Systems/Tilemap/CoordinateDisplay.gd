@@ -237,12 +237,22 @@ func hide_single_coordinate() -> void:
 		print("✓ Coordinate hidden")
 
 ## Convert screen/mouse position to tile coordinate
-func get_tile_at_position(screen_pos: Vector2) -> HexCoordinate:
+func get_tile_at_position(screen_pos: Vector2, camera: Camera2D = null) -> HexCoordinate:
 	if not tile_map_layer:
 		return null
 
-	# Convert screen position to tile map local coordinates
-	var tile_map_pos = tile_map_layer.to_local(screen_pos)
+	# Convert screen position to world coordinates
+	# If camera is provided, account for camera transform
+	var world_pos = screen_pos
+	if camera:
+		# Get viewport
+		var viewport = get_viewport()
+		if viewport:
+			# Convert screen to world coordinates considering camera
+			world_pos = camera.get_global_mouse_position()
+
+	# Convert world position to tile map local coordinates
+	var tile_map_pos = tile_map_layer.to_local(world_pos)
 
 	# Use TileMapLayer's built-in method to get tile coordinates
 	var tile_coords = tile_map_layer.local_to_map(tile_map_pos)
@@ -252,8 +262,10 @@ func get_tile_at_position(screen_pos: Vector2) -> HexCoordinate:
 
 	# Validate coordinate is within bounds
 	if hex_tilemap and hex_tilemap.is_valid_coordinate(coord):
+		print("DEBUG: Screen pos: %s → World pos: %s → Tile pos: %s → Coord: (%d, %d)" % [screen_pos, world_pos, tile_map_pos, coord.q, coord.r])
 		return coord
 
+	print("DEBUG: Click outside valid tile area - Screen pos: %s → Tile coords: %s" % [screen_pos, tile_coords])
 	return null
 
 ## Toggle between single coordinate and all coordinates
