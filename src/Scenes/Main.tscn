@@ -6,7 +6,7 @@
 [ext_resource type="Script" uid="uid://77eukw73x4fw" path="res://src/Systems/Tilemap/HexTerrainRenderer.gd" id="4_renderer"]
 [ext_resource type="Script" uid="uid://bpk00estth7y" path="res://src/Systems/Tilemap/HexMapGenerator.gd" id="5_generator"]
 [ext_resource type="Script" uid="uid://x7e7bv24qpgi" path="res://src/Systems/Tilemap/HexMapLoader.gd" id="6_loader"]
-[ext_resource type="Script" path="res://src/Systems/Tilemap/CoordinateDisplay.gd" id="7_coords"]
+[ext_resource type="Script" uid="uid://ba7v56krqmqav" path="res://src/Systems/Tilemap/CoordinateDisplay.gd" id="7_coords"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("2_test")
@@ -30,5 +30,5 @@ script = ExtResource("6_loader")
 position = Vector2(576, 324)
 zoom = Vector2(1.035, 1.035)
 
-[node name="CoordinateDisplay" type="CanvasLayer" parent="."]
+[node name="CoordinateDisplay" type="Node2D" parent="."]
 script = ExtResource("7_coords")

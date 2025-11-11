@@ -88,12 +88,19 @@ func _process(delta: float) -> void:
 	handle_input()
 
 func _input(event: InputEvent) -> void:
-	# Handle camera zoom with mouse wheel
-	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
+	# Handle mouse input
+	if event is InputEventMouseButton and event.pressed:
+		# Camera zoom with mouse wheel
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			handle_camera_zoom(camera_zoom_speed)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			handle_camera_zoom(-camera_zoom_speed)
+		# Left click to show coordinate
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			handle_tile_click(event.position)
+		# Right click to hide coordinate
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			coordinate_display.hide_single_coordinate()
 
 func handle_input() -> void:
 	# Escape - Quit
@@ -246,7 +253,9 @@ func print_controls() -> void:
 	print("  [Mouse Wheel / +/-] - Zoom in/out")
 	print("  [Home] - Reset camera position")
 	print("\nDisplay Options:")
-	print("  [C] - Toggle coordinate display")
+	print("  [C] - Toggle all coordinates (debug mode)")
+	print("  [Left Click] - Show coordinate of clicked tile")
+	print("  [Right Click] - Hide shown coordinate")
 	print("\n  [ESC] - Quit")
 	print()
 
@@ -305,6 +314,18 @@ func reset_camera() -> void:
 	camera.position = default_camera_position
 	camera.zoom = default_camera_zoom
 	print("\n✓ Camera reset to default position: %s, zoom: %s" % [camera.position, camera.zoom])
+
+## Handle tile click to show coordinate
+func handle_tile_click(screen_pos: Vector2) -> void:
+	# Get the tile coordinate at mouse position
+	var coord = coordinate_display.get_tile_at_position(screen_pos)
+
+	if coord:
+		# Show coordinate for clicked tile
+		coordinate_display.show_single_coordinate(coord)
+	else:
+		# Clicked on empty space, hide coordinate
+		coordinate_display.hide_single_coordinate()
 
 ## Generate 3 random maps and save them
 func generate_random_maps(count: int = 3) -> void:
