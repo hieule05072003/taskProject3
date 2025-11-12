@@ -1,0 +1,25 @@
+[gd_resource type="TileSet" load_steps=3 format=3 uid="uid://cj8xm4k5n7wfh"]
+
+[ext_resource type="Texture2D" uid="uid://c7mowacfr6thr" path="res://Free/Elements/Elements.png" id="1_elements"]
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_1"]
+texture = ExtResource("1_elements")
+texture_region_size = Vector2i(32, 32)
+1:2/0 = 0
+2:2/0 = 0
+3:2/0 = 0
+4:2/0 = 0
+3:3/0 = 0
+6:3/0 = 0
+0:4/size_in_atlas = Vector2i(2, 1)
+0:4/0 = 0
+0:1/size_in_atlas = Vector2i(1, 3)
+0:1/0 = 0
+1:3/size_in_atlas = Vector2i(2, 1)
+1:3/0 = 0
+
+[resource]
+tile_shape = 1
+tile_layout = 5
+tile_size = Vector2i(32, 32)
+sources/0 = SubResource("TileSetAtlasSource_1")

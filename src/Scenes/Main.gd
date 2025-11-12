@@ -7,11 +7,13 @@ extends Node2D
 
 @onready var hex_tilemap: HexTilemap = $HexTilemap
 @onready var tile_map_layer: TileMapLayer = $TileMapLayer
+@onready var env_tile_map_layer: TileMapLayer = $EnvironmentalTileMapLayer
 @onready var renderer: HexTerrainRenderer = $HexTerrainRenderer
 @onready var generator: HexMapGenerator = $HexMapGenerator
 @onready var loader: HexMapLoader = $HexMapLoader
 @onready var camera: Camera2D = $Camera2D
 @onready var coordinate_display: CoordinateDisplay = $CoordinateDisplay
+@onready var asset_renderer: EnvironmentalAssetRenderer = $EnvironmentalAssetRenderer
 
 ## Current generation mode
 enum GenerationMode { ISLAND, NOISE, CLUSTERED, CHECKERBOARD, TEST_PATTERN }
@@ -59,6 +61,16 @@ func _ready() -> void:
 	# Setup coordinate display
 	print("STEP 4.6: Setting up coordinate display...")
 	coordinate_display.setup(hex_tilemap, tile_map_layer)
+	print()
+
+	# Setup environmental asset renderer
+	print("STEP 4.7: Setting up environmental asset renderer...")
+	asset_renderer.setup(hex_tilemap, env_tile_map_layer)
+	print()
+
+	# Render environmental assets
+	print("STEP 4.8: Rendering environmental assets...")
+	asset_renderer.render_all_assets()
 	print()
 
 	# Test save functionality
@@ -155,6 +167,10 @@ func handle_input() -> void:
 	if Input.is_key_pressed(KEY_C):
 		coordinate_display.toggle_visibility()
 
+	# A - Toggle environmental assets
+	if Input.is_key_pressed(KEY_A):
+		asset_renderer.toggle_visibility()
+
 ## Regenerate map with a specific mode
 func regenerate_map(mode: GenerationMode) -> void:
 	if current_mode == mode:
@@ -180,8 +196,9 @@ func regenerate_map(mode: GenerationMode) -> void:
 			print("Generating TEST PATTERN (all terrains)...")
 			generator.generate_test_pattern(hex_tilemap)
 
-	# Automatically re-render
+	# Automatically re-render terrain and assets
 	renderer.render_tilemap()
+	asset_renderer.render_all_assets()
 	print("✓ Map regenerated and rendered")
 	print("-".repeat(60) + "\n")
 
@@ -212,6 +229,7 @@ func load_saved_map() -> void:
 		print("✓ Map loaded from: %s" % load_path)
 		# Re-render after loading
 		renderer.render_tilemap()
+		asset_renderer.render_all_assets()
 		loader.print_map_stats(hex_tilemap)
 	else:
 		print("✗ Failed to load map (file may not exist)")
@@ -254,6 +272,7 @@ func print_controls() -> void:
 	print("  [Home] - Reset camera position")
 	print("\nDisplay Options:")
 	print("  [C] - Toggle all coordinates (debug mode)")
+	print("  [A] - Toggle environmental assets (trees, rocks, water)")
 	print("  [Left Click] - Show coordinate of clicked tile")
 	print("  [Right Click] - Hide shown coordinate")
 	print("\n  [ESC] - Quit")
@@ -354,8 +373,9 @@ func generate_random_maps(count: int = 3) -> void:
 				print("  Type: Clustered (6 clusters)")
 				generator.generate_clustered_terrain(hex_tilemap, 6)
 
-		# Render the map
+		# Render the map and assets
 		renderer.render_tilemap()
+		asset_renderer.render_all_assets()
 
 		# Save map with descriptive filename
 		var filename = "user://random_map_%d.json" % map_num
