@@ -9,7 +9,7 @@
 [ext_resource type="Script" uid="uid://ba7v56krqmqav" path="res://src/Systems/Tilemap/CoordinateDisplay.gd" id="7_coords"]
 [ext_resource type="Script" uid="uid://d0tfraf7ewu72" path="res://src/Systems/Tilemap/EnvironmentalAssetRenderer.gd" id="8_assets"]
 [ext_resource type="TileSet" uid="uid://cj8xm4k5n7wfh" path="res://Free/Elements/EnvironmentalTileSet.tres" id="9_env_tileset"]
-[ext_resource type="Script" path="res://src/Systems/Characters/CharacterRenderer.gd" id="10_char_renderer"]
+[ext_resource type="Script" uid="uid://brvscbjawqeyg" path="res://src/Systems/Characters/CharacterRenderer.gd" id="10_char_renderer"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("2_test")

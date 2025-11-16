@@ -76,7 +76,7 @@ func _ready() -> void:
 
 	# Setup character renderer
 	print("STEP 4.9: Setting up character renderer...")
-	character_renderer.setup(hex_tilemap)
+	character_renderer.setup(hex_tilemap, tile_map_layer)
 	print()
 
 	# Add Archer character at center of map

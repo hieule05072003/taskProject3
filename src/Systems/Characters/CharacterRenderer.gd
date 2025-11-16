@@ -7,6 +7,7 @@ extends Node2D
 
 ## References to other systems
 var hex_tilemap: HexTilemap
+var tile_map_layer: TileMapLayer  # Reference to get correct tile positions
 
 ## Dictionary of character ID -> Sprite2D
 var character_sprites: Dictionary = {}
@@ -17,15 +18,13 @@ var characters: Dictionary = {}
 ## Whether characters are visible
 var characters_visible: bool = true
 
-## Hex tile size (must match tilemap settings)
-const HEX_SIZE: Vector2 = Vector2(16, 16)  # Adjust based on your tileset
-
 func _ready() -> void:
 	pass
 
 ## Initialize the renderer with hex tilemap reference
-func setup(p_hex_tilemap: HexTilemap) -> void:
+func setup(p_hex_tilemap: HexTilemap, p_tile_map_layer: TileMapLayer) -> void:
 	hex_tilemap = p_hex_tilemap
+	tile_map_layer = p_tile_map_layer
 
 	# Connect to tilemap signals for automatic updates
 	if hex_tilemap:
@@ -46,11 +45,48 @@ func add_character(character: Character) -> void:
 	var sprite = Sprite2D.new()
 	sprite.name = "Character_" + character.id
 	sprite.texture = load(character.sprite_path)
-	sprite.z_index = 10  # Above terrain and environmental assets
+	sprite.z_index = 100  # Above terrain and environmental assets
+	sprite.centered = true  # Center sprite on tile
 
-	# Position sprite at character's coordinate
+	# Check if texture loaded
+	if not sprite.texture:
+		push_error("  ✗ Failed to load texture: %s" % character.sprite_path)
+		return
+
+	# Get texture dimensions
+	var texture_size = sprite.texture.get_size()
+	print("  ✓ Texture loaded: %s (size: %s)" % [character.sprite_path, texture_size])
+
+	# Smart sprite sheet handling - assume horizontal sprite sheet
+	# If width is significantly larger than height, it's likely a sprite sheet
+	if texture_size.x > texture_size.y * 1.5:
+		# Calculate frame width (assuming 6 frames for Archer_Idle)
+		var frame_count = 6  # Archer_Idle has 6 frames
+		var frame_width = texture_size.x / frame_count
+		var frame_height = texture_size.y
+
+		# Configure region to show only first frame
+		sprite.region_enabled = true
+		sprite.region_rect = Rect2(0, 0, frame_width, frame_height)
+		print("  ✓ Sprite sheet detected - showing first frame: %dx%d" % [frame_width, frame_height])
+	else:
+		print("  ✓ Single sprite detected (no region needed)")
+
+	# Scale down to fit hex tile better (adjust as needed)
+	# Hex tiles are typically 32x32, so scale sprite to fit nicely
+	var target_size = 50  # Target size for character sprite
+	var current_display_size = sprite.region_rect.size.x if sprite.region_enabled else texture_size.x
+	if current_display_size > target_size:
+		var scale_factor = target_size / current_display_size
+		sprite.scale = Vector2(scale_factor, scale_factor)
+		print("  ✓ Scaled to fit tile: %0.2fx" % scale_factor)
+
+	# Position sprite at character's coordinate using TileMapLayer conversion
 	var world_pos = _hex_to_pixel(character.current_coordinate)
 	sprite.position = world_pos
+
+	# DEBUG: Print position info
+	print("  ✓ Character positioned at: %s (world), tile: %s" % [world_pos, character.current_coordinate])
 
 	# Add sprite to scene tree
 	add_child(sprite)
@@ -147,11 +183,15 @@ func clear_all_characters() -> void:
 
 ## Convert hex coordinate to pixel position (world space)
 func _hex_to_pixel(coordinate: HexCoordinate) -> Vector2:
-	# Using flat-top hex layout with offset coordinates
-	# This matches the TileMapLayer coordinate system
-	var x = coordinate.q * HEX_SIZE.x
-	var y = coordinate.r * HEX_SIZE.y
-	return Vector2(x, y)
+	# Use TileMapLayer's map_to_local to get the correct world position
+	# This automatically handles the hex layout and tile size
+	if tile_map_layer:
+		var tile_pos = Vector2i(coordinate.q, coordinate.r)
+		return tile_map_layer.map_to_local(tile_pos)
+	else:
+		# Fallback if tile_map_layer is not set
+		push_warning("TileMapLayer not set in CharacterRenderer")
+		return Vector2(coordinate.q * 32, coordinate.r * 32)
 
 ## Signal handler: When a tile changes
 func _on_tile_changed(coordinate: HexCoordinate, tile: HexTile) -> void:
