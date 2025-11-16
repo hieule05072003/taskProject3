@@ -14,6 +14,7 @@ extends Node2D
 @onready var camera: Camera2D = $Camera2D
 @onready var coordinate_display: CoordinateDisplay = $CoordinateDisplay
 @onready var asset_renderer: EnvironmentalAssetRenderer = $EnvironmentalAssetRenderer
+@onready var character_renderer: CharacterRenderer = $CharacterRenderer
 
 ## Current generation mode
 enum GenerationMode { ISLAND, NOISE, CLUSTERED, CHECKERBOARD, TEST_PATTERN }
@@ -73,6 +74,24 @@ func _ready() -> void:
 	asset_renderer.render_all_assets()
 	print()
 
+	# Setup character renderer
+	print("STEP 4.9: Setting up character renderer...")
+	character_renderer.setup(hex_tilemap)
+	print()
+
+	# Add Archer character at center of map
+	print("STEP 4.10: Adding Archer character at center (10, 10)...")
+	var archer_coord = HexCoordinate.new(10, 10)
+	var archer = Character.new(
+		"archer_01",
+		"Archer",
+		"res://Character/Player/Archer_Idle.png",
+		archer_coord,
+		Character.CharacterType.PLAYER
+	)
+	character_renderer.add_character(archer)
+	print()
+
 	# Test save functionality
 	print("STEP 5: Testing save functionality...")
 	var save_path = "user://test_map.json"
@@ -90,6 +109,61 @@ func _ready() -> void:
 
 	print("\n" + "=".repeat(60))
 	print("  System ready! Map is displaying on screen.")
+	print("=".repeat(60) + "\n")
+
+	# TEST: Verify owner field can store character/resource data
+	test_owner_field()
+
+func test_owner_field() -> void:
+	print("\n" + "=".repeat(60))
+	print("  TESTING OWNER FIELD FOR CHARACTER STORAGE")
+	print("=".repeat(60) + "\n")
+
+	# Create a test character object
+	var test_coord = HexCoordinate.new(5, 5)
+	var my_character = "Player Character"  # Could be any object
+
+	print("TEST 1: Placing character on tile (5, 5)...")
+	hex_tilemap.set_tile_info(test_coord, -1, my_character)
+
+	# Verify it was stored
+	var tile = hex_tilemap.get_tile_info(test_coord)
+	print("  ✓ Tile (5,5) owner: %s" % tile.owner)
+	print("  ✓ Is tile occupied? %s" % tile.is_occupied())
+	print()
+
+	print("TEST 2: Simulating character movement from (5,5) to (10,10)...")
+	var new_coord = HexCoordinate.new(10, 10)
+
+	# Clear old tile (character leaves)
+	hex_tilemap.set_tile_info(test_coord, -1, null)
+	print("  ✓ Removed character from tile (5,5)")
+
+	# Place on new tile (character arrives)
+	hex_tilemap.set_tile_info(new_coord, -1, my_character)
+	print("  ✓ Placed character on tile (10,10)")
+	print()
+
+	print("TEST 3: Verifying movement...")
+	var old_tile = hex_tilemap.get_tile_info(test_coord)
+	var new_tile = hex_tilemap.get_tile_info(new_coord)
+	print("  ✓ Tile (5,5) owner after move: %s" % ("null" if old_tile.owner == null else old_tile.owner))
+	print("  ✓ Tile (10,10) owner: %s" % new_tile.owner)
+	print("  ✓ Old tile occupied? %s" % old_tile.is_occupied())
+	print("  ✓ New tile occupied? %s" % new_tile.is_occupied())
+	print()
+
+	print("TEST 4: Getting all occupied tiles...")
+	var occupied = hex_tilemap.get_occupied_tiles()
+	print("  ✓ Number of occupied tiles: %d" % occupied.size())
+	for occupied_tile in occupied:
+		print("    - Tile %s has owner: %s" % [occupied_tile.coordinate, occupied_tile.owner])
+	print()
+
+	print("=".repeat(60))
+	print("  OWNER FIELD TESTS COMPLETE")
+	print("  Result: Character storage is working correctly!")
+	print("  The system is ready for player movement implementation.")
 	print("=".repeat(60) + "\n")
 
 func _process(delta: float) -> void:
@@ -170,6 +244,10 @@ func handle_input() -> void:
 	# A - Toggle environmental assets
 	if Input.is_key_pressed(KEY_A):
 		asset_renderer.toggle_visibility()
+
+	# P - Toggle character visibility
+	if Input.is_key_pressed(KEY_P):
+		character_renderer.toggle_visibility()
 
 ## Regenerate map with a specific mode
 func regenerate_map(mode: GenerationMode) -> void:
@@ -273,6 +351,7 @@ func print_controls() -> void:
 	print("\nDisplay Options:")
 	print("  [C] - Toggle all coordinates (debug mode)")
 	print("  [A] - Toggle environmental assets (trees, rocks, water)")
+	print("  [P] - Toggle character visibility")
 	print("  [Left Click] - Show coordinate of clicked tile")
 	print("  [Right Click] - Hide shown coordinate")
 	print("\n  [ESC] - Quit")

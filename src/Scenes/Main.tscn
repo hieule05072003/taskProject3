@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3 uid="uid://cn3w1vwfcpcfp"]
+[gd_scene load_steps=11 format=3 uid="uid://cn3w1vwfcpcfp"]
 
 [ext_resource type="Script" uid="uid://buyd6lllgg73a" path="res://src/Systems/Tilemap/HexTilemap.gd" id="1_h6m4o"]
 [ext_resource type="Script" uid="uid://bg1t4hg62ke58" path="res://src/Scenes/Main.gd" id="2_test"]
@@ -9,6 +9,7 @@
 [ext_resource type="Script" uid="uid://ba7v56krqmqav" path="res://src/Systems/Tilemap/CoordinateDisplay.gd" id="7_coords"]
 [ext_resource type="Script" uid="uid://d0tfraf7ewu72" path="res://src/Systems/Tilemap/EnvironmentalAssetRenderer.gd" id="8_assets"]
 [ext_resource type="TileSet" uid="uid://cj8xm4k5n7wfh" path="res://Free/Elements/EnvironmentalTileSet.tres" id="9_env_tileset"]
+[ext_resource type="Script" path="res://src/Systems/Characters/CharacterRenderer.gd" id="10_char_renderer"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("2_test")
@@ -34,6 +35,10 @@ script = ExtResource("6_loader")
 
 [node name="EnvironmentalAssetRenderer" type="Node" parent="."]
 script = ExtResource("8_assets")
+
+[node name="CharacterRenderer" type="Node2D" parent="."]
+z_index = 10
+script = ExtResource("10_char_renderer")
 
 [node name="Camera2D" type="Camera2D" parent="."]
 position = Vector2(576, 324)
