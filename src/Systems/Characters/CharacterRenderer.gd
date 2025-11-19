@@ -18,6 +18,17 @@ var characters: Dictionary = {}
 ## Whether characters are visible
 var characters_visible: bool = true
 
+## === Part 2: Character Selection System ===
+
+## ID of currently selected character (null if none selected)
+var selected_character_id: String = ""
+
+## Dictionary of character ID -> selection highlight sprite
+var selection_highlights: Dictionary = {}
+
+## Selection highlight color
+var selection_color: Color = Color(1.0, 1.0, 0.0, 0.8)  # Yellow with some transparency
+
 func _ready() -> void:
 	pass
 
@@ -74,7 +85,7 @@ func add_character(character: Character) -> void:
 
 	# Scale down to fit hex tile better (adjust as needed)
 	# Hex tiles are typically 32x32, so scale sprite to fit nicely
-	var target_size = 50  # Target size for character sprite
+	var target_size = 70  # Target size for character sprite
 	var current_display_size = sprite.region_rect.size.x if sprite.region_enabled else texture_size.x
 	if current_display_size > target_size:
 		var scale_factor = target_size / current_display_size
@@ -91,6 +102,28 @@ func add_character(character: Character) -> void:
 	# Add sprite to scene tree
 	add_child(sprite)
 	character_sprites[character.id] = sprite
+
+	# Part 2: Create selection highlight (initially hidden)
+	var highlight = Sprite2D.new()
+	highlight.name = "Highlight_" + character.id
+	highlight.z_index = 99  # Just below character sprite
+	highlight.centered = true
+	highlight.position = world_pos
+	highlight.visible = false
+	highlight.modulate = selection_color
+
+	# Create a simple circle texture for highlight (using a placeholder approach)
+	# Note: In a real game, you'd load a highlight sprite texture
+	# For now, we'll use the character's texture scaled up slightly
+	highlight.texture = sprite.texture
+	if sprite.region_enabled:
+		highlight.region_enabled = true
+		highlight.region_rect = sprite.region_rect
+	highlight.scale = sprite.scale * 1.3  # 30% larger for highlight effect
+	highlight.modulate = Color(selection_color.r, selection_color.g, selection_color.b, 0.5)
+
+	add_child(highlight)
+	selection_highlights[character.id] = highlight
 
 	# Update tile owner field
 	if hex_tilemap:
@@ -115,6 +148,16 @@ func remove_character(character_id: String) -> void:
 		var sprite = character_sprites[character_id]
 		sprite.queue_free()
 		character_sprites.erase(character_id)
+
+	# Part 2: Remove selection highlight
+	if selection_highlights.has(character_id):
+		var highlight = selection_highlights[character_id]
+		highlight.queue_free()
+		selection_highlights.erase(character_id)
+
+	# Deselect if this was the selected character
+	if selected_character_id == character_id:
+		selected_character_id = ""
 
 	# Remove character data
 	characters.erase(character_id)
@@ -158,6 +201,11 @@ func move_character(character_id: String, new_coordinate: HexCoordinate) -> bool
 		var sprite = character_sprites[character_id]
 		var world_pos = _hex_to_pixel(new_coordinate)
 		sprite.position = world_pos
+
+		# Part 2: Also move highlight
+		if selection_highlights.has(character_id):
+			var highlight = selection_highlights[character_id]
+			highlight.position = world_pos
 
 	print("✓ Moved character '%s' from %s to %s" % [character.name, old_coordinate, new_coordinate])
 	return true
@@ -206,3 +254,98 @@ func get_all_characters() -> Array:
 ## Get character count
 func get_character_count() -> int:
 	return characters.size()
+
+## === Part 2: Character Selection Methods ===
+
+## Select a character by ID
+## @param character_id: ID of character to select
+## @returns: true if selection successful
+func select_character(character_id: String) -> bool:
+	if not characters.has(character_id):
+		push_warning("Cannot select character '%s' - not found" % character_id)
+		return false
+
+	# Deselect previous character
+	if selected_character_id != "":
+		deselect_character()
+
+	# Select new character
+	selected_character_id = character_id
+
+	# Show highlight
+	if selection_highlights.has(character_id):
+		selection_highlights[character_id].visible = true
+
+	var character = characters[character_id]
+	print("✓ Selected character: %s" % character.name)
+	return true
+
+## Deselect the currently selected character
+func deselect_character() -> void:
+	if selected_character_id == "":
+		return
+
+	# Hide highlight
+	if selection_highlights.has(selected_character_id):
+		selection_highlights[selected_character_id].visible = false
+
+	print("✓ Deselected character")
+	selected_character_id = ""
+
+## Get the currently selected character
+## @returns: Character object or null if none selected
+func get_selected_character() -> Character:
+	if selected_character_id == "" or not characters.has(selected_character_id):
+		return null
+	return characters[selected_character_id]
+
+## Check if a character is currently selected
+## @returns: true if a character is selected
+func has_selected_character() -> bool:
+	return selected_character_id != "" and characters.has(selected_character_id)
+
+## Move the selected character to a new coordinate
+## @param target_coordinate: Destination coordinate
+## @returns: true if move successful
+func move_selected_character_to(target_coordinate: HexCoordinate) -> bool:
+	if not has_selected_character():
+		push_warning("No character selected to move")
+		return false
+
+	return move_character(selected_character_id, target_coordinate)
+
+## Check if a world position (mouse click) is on a character sprite
+## @param world_pos: Position in world space (e.g., mouse position)
+## @returns: Character ID if clicked, empty string otherwise
+func get_character_at_position(world_pos: Vector2) -> String:
+	# Check each character sprite
+	for character_id in character_sprites.keys():
+		var sprite = character_sprites[character_id]
+
+		# Get sprite's bounds
+		var sprite_pos = sprite.global_position
+		var texture_size = Vector2.ZERO
+
+		if sprite.region_enabled:
+			texture_size = sprite.region_rect.size * sprite.scale
+		elif sprite.texture:
+			texture_size = sprite.texture.get_size() * sprite.scale
+
+		# Create bounding rect (centered sprite)
+		var half_size = texture_size / 2.0
+		var rect = Rect2(sprite_pos - half_size, texture_size)
+
+		# Check if world_pos is inside rect
+		if rect.has_point(world_pos):
+			return character_id
+
+	return ""
+
+## Select character at a world position (for mouse click handling)
+## @param world_pos: Position in world space
+## @returns: true if a character was selected
+func select_character_at_position(world_pos: Vector2) -> bool:
+	var character_id = get_character_at_position(world_pos)
+	if character_id != "":
+		return select_character(character_id)
+	return false

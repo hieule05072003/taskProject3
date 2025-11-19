@@ -16,6 +16,15 @@ extends Node2D
 @onready var asset_renderer: EnvironmentalAssetRenderer = $EnvironmentalAssetRenderer
 @onready var character_renderer: CharacterRenderer = $CharacterRenderer
 
+## === Part 2: Resource and Harvesting System ===
+## These are created programmatically in _ready()
+var resource_manager: ResourceManager = null
+var harvesting_system: HarvestingSystem = null
+var resource_renderer: ResourceRenderer = null
+
+## Resource UI labels (will be created dynamically)
+var resource_label: Label = null
+
 ## Current generation mode
 enum GenerationMode { ISLAND, NOISE, CLUSTERED, CHECKERBOARD, TEST_PATTERN }
 var current_mode: GenerationMode = GenerationMode.ISLAND
@@ -89,7 +98,15 @@ func _ready() -> void:
 		archer_coord,
 		Character.CharacterType.PLAYER
 	)
+	# Configure Archer with harvesting abilities (Part 2)
+	archer.set_abilities(true, true, true)  # canHunt=true, canChop=true, canMine=true (ALL ENABLED FOR TESTING)
+	archer.set_stats(100, 15, 1, 2)  # HP=100, Attack=15, WorkPerAction=1, Range=2
 	character_renderer.add_character(archer)
+	print()
+
+	# Part 2: Setup resource and harvesting systems
+	print("STEP 5: Setting up Part 2 - Resource & Harvesting System...")
+	setup_part2_systems()
 	print()
 
 	# Test save functionality
@@ -166,6 +183,137 @@ func test_owner_field() -> void:
 	print("  The system is ready for player movement implementation.")
 	print("=".repeat(60) + "\n")
 
+## === Part 2: Setup Function ===
+
+func setup_part2_systems() -> void:
+	# Create ResourceManager node
+	resource_manager = ResourceManager.new()
+	resource_manager.name = "ResourceManager"
+	resource_manager.tilemap = hex_tilemap
+	add_child(resource_manager)
+	print("  ✓ ResourceManager created and initialized")
+
+	# Create HarvestingSystem node
+	harvesting_system = HarvestingSystem.new()
+	harvesting_system.name = "HarvestingSystem"
+	harvesting_system.resource_manager = resource_manager
+	add_child(harvesting_system)
+	print("  ✓ HarvestingSystem created and initialized")
+
+	# Create ResourceRenderer node
+	resource_renderer = ResourceRenderer.new()
+	resource_renderer.name = "ResourceRenderer"
+	resource_renderer.setup(hex_tilemap, tile_map_layer, resource_manager)
+	add_child(resource_renderer)
+	print("  ✓ ResourceRenderer created and initialized")
+
+	# Create UI for resources
+	create_resource_ui()
+	print("  ✓ Resource UI created")
+
+	# Place test resources on the map
+	place_test_resources()
+	print("  ✓ Test resources placed on map")
+
+	# Render resource sprites
+	resource_renderer.render_all_resources()
+	print("  ✓ Resource sprites rendered")
+
+	# Setup GameStatus (create if not already an autoload)
+	if not has_node("/root/GameStatus"):
+		var game_status = preload("res://src/Systems/Game/GameStatus.gd").new()
+		game_status.name = "GameStatus"
+		get_tree().root.add_child(game_status)
+		print("  ✓ GameStatus created as singleton")
+	else:
+		print("  ✓ GameStatus autoload found")
+
+	# Connect signals
+	var game_status_node = get_node("/root/GameStatus")
+	if game_status_node:
+		game_status_node.resources_changed.connect(_on_resources_changed)
+		print("  ✓ Connected to GameStatus signals")
+
+	# Connect harvesting signals for feedback
+	harvesting_system.action_executed.connect(_on_harvest_action)
+	harvesting_system.resource_depleted.connect(_on_resource_depleted)
+	print("  ✓ Connected to HarvestingSystem signals")
+
+	print("\n  === PART 2 CONTROLS ===")
+	print("  [Left Click] - Select character OR move selected character")
+	print("  [ESC] - Deselect character")
+	print("  [G] - Print GameStatus")
+	print("  [V] - Toggle resource sprites")
+	print("  ========================\n")
+
+## Create UI labels for resource display
+func create_resource_ui() -> void:
+	# Create a CanvasLayer for UI (stays on screen during camera movement)
+	var ui_layer = CanvasLayer.new()
+	ui_layer.name = "UILayer"
+	add_child(ui_layer)
+
+	# Create resource label (top-left corner)
+	resource_label = Label.new()
+	resource_label.position = Vector2(10, 10)
+	resource_label.add_theme_font_size_override("font_size", 20)
+	resource_label.modulate = Color(1, 1, 1, 1)  # White text
+	ui_layer.add_child(resource_label)
+
+	# Set initial text
+	update_resource_display()
+
+## Update resource display UI
+func update_resource_display() -> void:
+	var game_status = get_node_or_null("/root/GameStatus")
+	if resource_label and game_status:
+		resource_label.text = "Food: %d  |  Wood: %d  |  Gold: %d" % [
+			game_status.food,
+			game_status.wood,
+			game_status.gold
+		]
+
+## Place test resources on the map for testing
+func place_test_resources() -> void:
+	print("  DEBUG: Placing resources...")
+
+	# Place trees (can be chopped for wood)
+	var tree1 = resource_manager.place_resource(HexCoordinate.new(12, 10), ResourceStatus.ResourceType.TREE)
+	print("    ✓ Tree at (12, 10): %s" % (tree1 if tree1 else "FAILED"))
+	var tree2 = resource_manager.place_resource(HexCoordinate.new(13, 11), ResourceStatus.ResourceType.TREE)
+	print("    ✓ Tree at (13, 11): %s" % (tree2 if tree2 else "FAILED"))
+
+	# Place sheep (can be hunted for food)
+	var sheep1 = resource_manager.place_resource(HexCoordinate.new(8, 10), ResourceStatus.ResourceType.SHEEP)
+	print("    ✓ Sheep at (8, 10): %s" % (sheep1 if sheep1 else "FAILED"))
+	var sheep2 = resource_manager.place_resource(HexCoordinate.new(9, 9), ResourceStatus.ResourceType.SHEEP)
+	print("    ✓ Sheep at (9, 9): %s" % (sheep2 if sheep2 else "FAILED"))
+
+	# Place rocks (can be mined for gold)
+	var rock1 = resource_manager.place_resource(HexCoordinate.new(10, 12), ResourceStatus.ResourceType.ROCK)
+	print("    ✓ Rock at (10, 12): %s" % (rock1 if rock1 else "FAILED"))
+	var rock2 = resource_manager.place_resource(HexCoordinate.new(11, 13), ResourceStatus.ResourceType.ROCK)
+	print("    ✓ Rock at (11, 13): %s" % (rock2 if rock2 else "FAILED"))
+
+	# Place gold deposit (can be mined for more gold)
+	var gold1 = resource_manager.place_resource(HexCoordinate.new(15, 15), ResourceStatus.ResourceType.GOLD_DEPOSIT)
+	print("    ✓ Gold at (15, 15): %s" % (gold1 if gold1 else "FAILED"))
+
+	print("  Total resources placed: %d" % resource_manager.get_resource_count())
+
+## Signal handler: When resources change
+func _on_resources_changed(food: int, wood: int, gold: int) -> void:
+	update_resource_display()
+
+## Signal handler: When a harvest action is executed
+func _on_harvest_action(action_number: int, character: Character, resource: ResourceStatus, yields: Dictionary) -> void:
+	# Visual feedback for harvesting (console output for now)
+	pass  # Already printed in HarvestingSystem
+
+## Signal handler: When a resource is depleted
+func _on_resource_depleted(resource: ResourceStatus) -> void:
+	print("  ✓ Resource depleted: %s at %s" % [resource.get_resource_name(), resource.coordinate])
+
 func _process(delta: float) -> void:
 	# Handle camera movement
 	handle_camera_movement(delta)
@@ -189,10 +337,19 @@ func _input(event: InputEvent) -> void:
 			coordinate_display.hide_single_coordinate()
 
 func handle_input() -> void:
-	# Escape - Quit
+	# Escape - Part 2: Deselect character (if one is selected), otherwise quit
 	if Input.is_action_just_pressed("ui_cancel"):
-		print("Exiting...")
-		get_tree().quit()
+		if character_renderer.has_selected_character():
+			character_renderer.deselect_character()
+		else:
+			print("Exiting...")
+			get_tree().quit()
+
+	# G - Part 2: Print GameStatus
+	if Input.is_key_pressed(KEY_G):
+		var game_status = get_node_or_null("/root/GameStatus")
+		if game_status:
+			game_status.print_status()
 
 	# Number keys - Generate different terrain types
 	if Input.is_key_pressed(KEY_1):
@@ -248,6 +405,11 @@ func handle_input() -> void:
 	# P - Toggle character visibility
 	if Input.is_key_pressed(KEY_P):
 		character_renderer.toggle_visibility()
+
+	# V - Part 2: Toggle resource visibility
+	if Input.is_key_pressed(KEY_V):
+		if resource_renderer:
+			resource_renderer.toggle_visibility()
 
 ## Regenerate map with a specific mode
 func regenerate_map(mode: GenerationMode) -> void:
@@ -413,18 +575,56 @@ func reset_camera() -> void:
 	camera.zoom = default_camera_zoom
 	print("\n✓ Camera reset to default position: %s, zoom: %s" % [camera.position, camera.zoom])
 
-## Handle tile click to show coordinate
+## Handle tile click - Part 2: Character selection and movement
 func handle_tile_click(screen_pos: Vector2) -> void:
-	# Get the tile coordinate at mouse position, passing camera for accurate conversion
+	# Convert screen position to world position (accounting for camera)
+	var world_pos = screen_pos + camera.get_screen_center_position() - get_viewport_rect().size / 2
+
+	# Part 2: First, check if clicking on a character
+	if character_renderer.select_character_at_position(world_pos):
+		print("==> Character selected")
+		return  # Character selected, don't process tile click
+
+	# Get the tile coordinate at mouse position
 	var coord = coordinate_display.get_tile_at_position(screen_pos, camera)
 
 	if coord:
-		# Show coordinate for clicked tile
-		coordinate_display.show_single_coordinate(coord)
-		# Print to output for verification
-		print("==> CLICKED TILE COORDINATE: (%d, %d)" % [coord.q, coord.r])
+		# Part 2: If a character is selected, try to move it
+		if character_renderer.has_selected_character():
+			var selected_char = character_renderer.get_selected_character()
+
+			if character_renderer.move_selected_character_to(coord):
+				print("==> Moved %s to (%d, %d)" % [selected_char.name, coord.q, coord.r])
+
+				# DEBUG: Check if resource_manager exists
+				if resource_manager == null:
+					print("==> ERROR: resource_manager is NULL!")
+					return
+
+				# Check if there's a resource at the new position
+				print("==> DEBUG: Checking for resource at (%d, %d)..." % [coord.q, coord.r])
+				var resource = resource_manager.get_resource_at(coord)
+
+				if resource != null:
+					print("==> Resource found at destination: %s" % resource.get_resource_name())
+
+					# Check if character can harvest it
+					if selected_char.can_harvest_resource(resource):
+						print("==> Starting 7-action harvest...")
+						harvesting_system.execute_harvest_actions(selected_char, resource)
+					else:
+						print("==> Character cannot harvest %s (missing ability)" % resource.get_resource_name())
+				else:
+					print("==> DEBUG: No resource found at this position")
+					print("==> DEBUG: Total resources in manager: %d" % resource_manager.get_resource_count())
+			else:
+				print("==> Cannot move to (%d, %d)" % [coord.q, coord.r])
+		else:
+			# No character selected, just show coordinate
+			coordinate_display.show_single_coordinate(coord)
+			print("==> CLICKED TILE COORDINATE: (%d, %d)" % [coord.q, coord.r])
 	else:
-		# Clicked on empty space, hide coordinate
+		# Clicked outside map
 		coordinate_display.hide_single_coordinate()
 		print("==> Clicked outside map area")
 
