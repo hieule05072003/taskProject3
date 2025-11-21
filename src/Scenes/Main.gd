@@ -22,8 +22,9 @@ var resource_manager: ResourceManager = null
 var harvesting_system: HarvestingSystem = null
 var resource_renderer: ResourceRenderer = null
 
-## Resource UI labels (will be created dynamically)
-var resource_label: Label = null
+## Simple UI (new clean approach)
+var resource_counter_label: Label = null
+var harvest_progress_label: Label = null
 
 ## Current generation mode
 enum GenerationMode { ISLAND, NOISE, CLUSTERED, CHECKERBOARD, TEST_PATTERN }
@@ -100,7 +101,7 @@ func _ready() -> void:
 	)
 	# Configure Archer with harvesting abilities (Part 2)
 	archer.set_abilities(true, true, true)  # canHunt=true, canChop=true, canMine=true (ALL ENABLED FOR TESTING)
-	archer.set_stats(100, 15, 1, 2)  # HP=100, Attack=15, WorkPerAction=1, Range=2
+	archer.set_stats(100, 15, 5, 2)  # HP=100, Attack=15, WorkPerAction=5, Range=2
 	character_renderer.add_character(archer)
 	print()
 
@@ -207,9 +208,32 @@ func setup_part2_systems() -> void:
 	add_child(resource_renderer)
 	print("  ✓ ResourceRenderer created and initialized")
 
-	# Create UI for resources
-	create_resource_ui()
-	print("  ✓ Resource UI created")
+	# Create NEW simple UI with CanvasLayer (stays fixed on screen!)
+	print("\n  [UI] Creating simple resource counter...")
+	var ui_canvas = CanvasLayer.new()
+	ui_canvas.name = "UICanvas"
+	add_child(ui_canvas)
+	print("  ✓ CanvasLayer created (UI will stay fixed)")
+
+	resource_counter_label = Label.new()
+	resource_counter_label.position = Vector2(10, 10)
+	resource_counter_label.add_theme_font_size_override("font_size", 24)
+	resource_counter_label.add_theme_color_override("font_color", Color.WHITE)
+	resource_counter_label.text = "Food: 0  |  Wood: 0  |  Gold: 0"
+	ui_canvas.add_child(resource_counter_label)
+	print("  ✓ Resource counter created at (10, 10)")
+	print("  ✓ Label reference: %s" % resource_counter_label)
+	print("  ✓ UI will update in _process() using GameStatus autoload")
+
+	# Create harvest progress label (initially hidden)
+	harvest_progress_label = Label.new()
+	harvest_progress_label.position = Vector2(10, 50)  # Below resource counter
+	harvest_progress_label.add_theme_font_size_override("font_size", 20)
+	harvest_progress_label.add_theme_color_override("font_color", Color.YELLOW)
+	harvest_progress_label.text = "Harvesting: 0/7"
+	harvest_progress_label.visible = false  # Hidden by default
+	ui_canvas.add_child(harvest_progress_label)
+	print("  ✓ Harvest progress label created at (10, 50), initially hidden")
 
 	# Place test resources on the map
 	place_test_resources()
@@ -219,15 +243,6 @@ func setup_part2_systems() -> void:
 	resource_renderer.render_all_resources()
 	print("  ✓ Resource sprites rendered")
 
-	# Setup GameStatus (create if not already an autoload)
-	if not has_node("/root/GameStatus"):
-		var game_status = preload("res://src/Systems/Game/GameStatus.gd").new()
-		game_status.name = "GameStatus"
-		get_tree().root.add_child(game_status)
-		print("  ✓ GameStatus created as singleton")
-	else:
-		print("  ✓ GameStatus autoload found")
-
 	# Connect signals
 	var game_status_node = get_node("/root/GameStatus")
 	if game_status_node:
@@ -235,7 +250,9 @@ func setup_part2_systems() -> void:
 		print("  ✓ Connected to GameStatus signals")
 
 	# Connect harvesting signals for feedback
+	harvesting_system.harvesting_started.connect(_on_harvesting_started)
 	harvesting_system.action_executed.connect(_on_harvest_action)
+	harvesting_system.harvesting_completed.connect(_on_harvesting_completed)
 	harvesting_system.resource_depleted.connect(_on_resource_depleted)
 	print("  ✓ Connected to HarvestingSystem signals")
 
@@ -245,33 +262,6 @@ func setup_part2_systems() -> void:
 	print("  [G] - Print GameStatus")
 	print("  [V] - Toggle resource sprites")
 	print("  ========================\n")
-
-## Create UI labels for resource display
-func create_resource_ui() -> void:
-	# Create a CanvasLayer for UI (stays on screen during camera movement)
-	var ui_layer = CanvasLayer.new()
-	ui_layer.name = "UILayer"
-	add_child(ui_layer)
-
-	# Create resource label (top-left corner)
-	resource_label = Label.new()
-	resource_label.position = Vector2(10, 10)
-	resource_label.add_theme_font_size_override("font_size", 20)
-	resource_label.modulate = Color(1, 1, 1, 1)  # White text
-	ui_layer.add_child(resource_label)
-
-	# Set initial text
-	update_resource_display()
-
-## Update resource display UI
-func update_resource_display() -> void:
-	var game_status = get_node_or_null("/root/GameStatus")
-	if resource_label and game_status:
-		resource_label.text = "Food: %d  |  Wood: %d  |  Gold: %d" % [
-			game_status.food,
-			game_status.wood,
-			game_status.gold
-		]
 
 ## Place test resources on the map for testing
 func place_test_resources() -> void:
@@ -303,18 +293,42 @@ func place_test_resources() -> void:
 
 ## Signal handler: When resources change
 func _on_resources_changed(food: int, wood: int, gold: int) -> void:
-	update_resource_display()
+	pass  # UI updates in _process() now
+
+## Signal handler: When harvesting starts
+func _on_harvesting_started(character: Character, resource: ResourceStatus) -> void:
+	harvest_progress_label.visible = true
+	harvest_progress_label.text = "Harvesting: 0/7"
+	print("  [UI] Harvest progress shown")
 
 ## Signal handler: When a harvest action is executed
-func _on_harvest_action(action_number: int, character: Character, resource: ResourceStatus, yields: Dictionary) -> void:
-	# Visual feedback for harvesting (console output for now)
-	pass  # Already printed in HarvestingSystem
+func _on_harvest_action(action_number: int, character: Character, resource: ResourceStatus, yields: Dictionary, total_yields: Dictionary) -> void:
+	harvest_progress_label.text = "Harvesting: %d/7" % action_number
+	print("  [UI] Progress updated to %d/7" % action_number)
+
+## Signal handler: When harvesting completes
+func _on_harvesting_completed(character: Character, resource: ResourceStatus, total_yields: Dictionary) -> void:
+	harvest_progress_label.visible = false
+	print("  [UI] Harvest progress hidden")
+	print("  Harvesting complete! Total yields: Food +%d, Wood +%d, Gold +%d" % [
+		total_yields["food"],
+		total_yields["wood"],
+		total_yields["gold"]
+	])
 
 ## Signal handler: When a resource is depleted
 func _on_resource_depleted(resource: ResourceStatus) -> void:
-	print("  ✓ Resource depleted: %s at %s" % [resource.get_resource_name(), resource.coordinate])
+	pass  # Just log in console already
 
 func _process(delta: float) -> void:
+	# Update UI every frame using GameStatus autoload
+	if resource_counter_label:
+		resource_counter_label.text = "Food: %d  |  Wood: %d  |  Gold: %d" % [
+			GameStatus.food,
+			GameStatus.wood,
+			GameStatus.gold
+		]
+
 	# Handle camera movement
 	handle_camera_movement(delta)
 
@@ -398,8 +412,8 @@ func handle_input() -> void:
 	if Input.is_key_pressed(KEY_C):
 		coordinate_display.toggle_visibility()
 
-	# A - Toggle environmental assets
-	if Input.is_key_pressed(KEY_A):
+	# T - Toggle environmental assets
+	if Input.is_key_pressed(KEY_T):
 		asset_renderer.toggle_visibility()
 
 	# P - Toggle character visibility
@@ -512,7 +526,7 @@ func print_controls() -> void:
 	print("  [Home] - Reset camera position")
 	print("\nDisplay Options:")
 	print("  [C] - Toggle all coordinates (debug mode)")
-	print("  [A] - Toggle environmental assets (trees, rocks, water)")
+	print("  [T] - Toggle environmental assets (trees, rocks, water)")
 	print("  [P] - Toggle character visibility")
 	print("  [Left Click] - Show coordinate of clicked tile")
 	print("  [Right Click] - Hide shown coordinate")
@@ -611,7 +625,7 @@ func handle_tile_click(screen_pos: Vector2) -> void:
 					# Check if character can harvest it
 					if selected_char.can_harvest_resource(resource):
 						print("==> Starting 7-action harvest...")
-						harvesting_system.execute_harvest_actions(selected_char, resource)
+						await harvesting_system.execute_harvest_actions(selected_char, resource)
 					else:
 						print("==> Character cannot harvest %s (missing ability)" % resource.get_resource_name())
 				else:

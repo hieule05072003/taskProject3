@@ -1,7 +1,11 @@
 ## HarvestingSystem.gd
 ## Implements the 7-action harvesting system.
 ## When a character reaches a resource tile, this system executes 7 harvesting actions.
-## Each action harvests the resource, reduces its HP, and adds yields to GameStatus.
+## Each action harvests the resource and adds yields to GameStatus.
+## After all 7 actions complete, the resource is removed from the map.
+##
+## NOTE: HP is NOT used for harvesting - it's reserved for combat mechanics (future feature)
+##       All harvesting operations ignore HP and always complete 7 full actions.
 ##
 ## Usage:
 ##   harvesting_system.execute_harvest_actions(character, resource)
@@ -10,9 +14,11 @@
 ##
 ## Signals:
 ##   harvesting_started(character, resource) - Emitted when harvesting begins
-##   action_executed(action_number, character, resource, yields) - Emitted for each action
+##   action_executed(action_number, character, resource, yields, total_yields) - Emitted for each action (includes running totals)
 ##   harvesting_completed(character, resource, total_yields) - Emitted when all actions done
-##   resource_depleted(resource) - Emitted when resource HP reaches 0
+##   resource_depleted(resource) - Emitted when resource is removed after harvesting
+##
+## Note: Harvesting actions now have 0.3s delays between them for UI visibility
 
 extends Node
 class_name HarvestingSystem
@@ -21,7 +27,7 @@ class_name HarvestingSystem
 signal harvesting_started(character: Character, resource: ResourceStatus)
 
 ## Emitted for each harvesting action
-signal action_executed(action_number: int, character: Character, resource: ResourceStatus, yields: Dictionary)
+signal action_executed(action_number: int, character: Character, resource: ResourceStatus, yields: Dictionary, total_yields: Dictionary)
 
 ## Emitted when all 7 actions are complete
 signal harvesting_completed(character: Character, resource: ResourceStatus, total_yields: Dictionary)
@@ -55,16 +61,15 @@ func execute_harvest_actions(character: Character, resource: ResourceStatus) -> 
 
 	# Emit start signal
 	harvesting_started.emit(character, resource)
-	print("=== %s harvesting %s (HP: %d/%d) ===" % [character.name, resource.get_resource_name(), resource.currentHP, resource.maxHP])
+	print("\n====================================")
+	print("=== HARVESTING STARTED ===")
+	print("Character: %s (Work/Action: %d)" % [character.name, character.workPerAction])
+	print("Resource: %s at position (%d, %d)" % [resource.get_resource_name(), resource.coordinate.q, resource.coordinate.r])
+	print("Actions to execute: %d" % ACTIONS_PER_HARVEST)
+	print("====================================\n")
 
-	# Execute 7 actions
+	# Execute ALL 7 actions (HP is ignored for harvesting)
 	for action_num in range(1, ACTIONS_PER_HARVEST + 1):
-		# Check if resource is depleted
-		if resource.is_depleted():
-			print("  Action %d: Resource depleted, stopping harvest" % action_num)
-			resource_depleted.emit(resource)
-			break
-
 		# Perform harvest
 		var yields = _perform_single_harvest_action(action_num, character, resource)
 
@@ -73,21 +78,34 @@ func execute_harvest_actions(character: Character, resource: ResourceStatus) -> 
 		total_yields["wood"] += yields["wood"]
 		total_yields["gold"] += yields["gold"]
 
-		# Emit action signal
-		action_executed.emit(action_num, character, resource, yields)
+		# Emit action signal with running totals
+		action_executed.emit(action_num, character, resource, yields, total_yields)
+
+		# Add 0.3 second delay between actions for UI visibility
+		await get_tree().create_timer(0.3).timeout
 
 	# Add total yields to GameStatus
 	var game_status = get_node_or_null("/root/GameStatus")
 	if game_status != null:
 		game_status.add_resources(total_yields)
+		print("\n--- Resources added to GameStatus ---")
+		print("Food: +%d" % total_yields["food"])
+		print("Wood: +%d" % total_yields["wood"])
+		print("Gold: +%d" % total_yields["gold"])
 
-	# Remove resource from manager if depleted
-	if resource.is_depleted() and resource_manager != null:
+	# ALWAYS remove resource after 7 actions complete
+	if resource_manager != null:
 		resource_manager.remove_resource(resource.coordinate)
+		print("\n[RESOURCE REMOVED] %s at (%d, %d) has been depleted and removed from map" %
+			  [resource.get_resource_name(), resource.coordinate.q, resource.coordinate.r])
+		resource_depleted.emit(resource)
 
 	# Emit completion signal
 	harvesting_completed.emit(character, resource, total_yields)
-	print("  Total yields: +%d Food, +%d Wood, +%d Gold" % [total_yields["food"], total_yields["wood"], total_yields["gold"]])
+	print("\n====================================")
+	print("=== HARVESTING COMPLETED ===")
+	print("Total yields: Food +%d, Wood +%d, Gold +%d" % [total_yields["food"], total_yields["wood"], total_yields["gold"]])
+	print("====================================\n")
 
 	return total_yields
 
@@ -98,21 +116,23 @@ func execute_harvest_actions(character: Character, resource: ResourceStatus) -> 
 ## @returns: Dictionary with yields from this action {food, wood, gold}
 func _perform_single_harvest_action(action_num: int, character: Character, resource: ResourceStatus) -> Dictionary:
 	# Harvest using character's work amount
+	# NOTE: resource.harvest() still reduces HP internally, but we ignore HP for harvesting logic
 	var yields = resource.harvest(character.workPerAction)
 
 	# Build yield string for logging
 	var yield_parts = []
 	if yields["food"] > 0:
-		yield_parts.append("+%d Food" % yields["food"])
+		yield_parts.append("Food +%d" % yields["food"])
 	if yields["wood"] > 0:
-		yield_parts.append("+%d Wood" % yields["wood"])
+		yield_parts.append("Wood +%d" % yields["wood"])
 	if yields["gold"] > 0:
-		yield_parts.append("+%d Gold" % yields["gold"])
+		yield_parts.append("Gold +%d" % yields["gold"])
 
 	var yield_str = ", ".join(yield_parts) if yield_parts.size() > 0 else "No yield"
 
-	# Log action
-	print("  Action %d: %s (Resource HP: %d/%d)" % [action_num, yield_str, resource.currentHP, resource.maxHP])
+	# Log action with detailed info
+	print("  [Action %d/%d] Yields: %s | Work applied: %d" %
+		  [action_num, ACTIONS_PER_HARVEST, yield_str, character.workPerAction])
 
 	return yields
 
@@ -122,7 +142,7 @@ func _perform_single_harvest_action(action_num: int, character: Character, resou
 ## @param resource: Resource being harvested
 ## @returns: Total yields
 func quick_harvest(character: Character, resource: ResourceStatus) -> Dictionary:
-	return execute_harvest_actions(character, resource)
+	return await execute_harvest_actions(character, resource)
 
 ## Animated harvest (for future use) - executes actions with delays
 ## This can be implemented later for visual feedback

@@ -2,11 +2,15 @@
 ## Defines harvestable resources that can be placed on the hex tilemap.
 ## Each resource has HP, yields (Food/Wood/Gold), and requires specific character abilities to harvest.
 ##
+## IMPORTANT: HP is ONLY used for combat mechanics (future feature).
+##            For harvesting (hunt, chop, mine), HP is IGNORED - resources are always harvested
+##            for a full 7 actions and then removed from the map.
+##            The harvest() method still reduces HP internally, but harvesting logic doesn't check it.
+##
 ## Usage:
 ##   var tree = ResourceStatus.new(ResourceStatus.ResourceType.TREE, tree_coord, 20)
-##   var yields = tree.harvest(5)  # Harvest with 5 work
-##   if tree.is_depleted():
-##       # Remove tree from map
+##   var yields = tree.harvest(5)  # Harvest with 5 work (HP reduced but not checked)
+##   # After 7 harvest actions, HarvestingSystem removes the resource regardless of HP
 
 extends Resource
 class_name ResourceStatus
@@ -23,9 +27,11 @@ enum ResourceType {
 var resource_type: ResourceType
 
 ## Current hit points of the resource
+## NOTE: Only used for combat (future). Ignored by harvesting system.
 var currentHP: int
 
 ## Maximum hit points of the resource
+## NOTE: Only used for combat (future). Ignored by harvesting system.
 var maxHP: int
 
 ## Position of the resource on the hex grid
@@ -70,6 +76,11 @@ func _init(type: ResourceType, coord: HexCoordinate, hp: int = -1) -> void:
 
 ## Harvest this resource with the given work amount
 ## Reduces HP and returns the yields gained
+##
+## NOTE: HP reduction here is for internal tracking only (future combat use).
+##       HarvestingSystem IGNORES HP and always executes 7 full actions.
+##       This method is called 7 times per harvest, then the resource is removed.
+##
 ## @param work_amount: How much work to apply (typically character's workPerAction)
 ## @returns: Dictionary with keys {food, wood, gold}
 func harvest(work_amount: int) -> Dictionary:
@@ -79,7 +90,7 @@ func harvest(work_amount: int) -> Dictionary:
 	# Calculate actual work done (can't exceed remaining HP)
 	var actual_work = min(work_amount, currentHP)
 
-	# Reduce HP
+	# Reduce HP (for future combat mechanics, not used by harvesting system)
 	currentHP -= actual_work
 
 	# Calculate yields (work_amount determines how many yields)
@@ -92,7 +103,8 @@ func harvest(work_amount: int) -> Dictionary:
 	return yields
 
 ## Check if this resource is depleted (HP <= 0)
-## @returns: true if resource should be removed from map
+## NOTE: Only relevant for combat (future). Harvesting system ignores this.
+## @returns: true if HP is depleted (for combat mechanics)
 func is_depleted() -> bool:
 	return currentHP <= 0
 

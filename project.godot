@@ -15,6 +15,10 @@ run/main_scene="res://src/Scenes/Main.tscn"
 config/features=PackedStringArray("4.5", "Mobile")
 config/icon="res://icon.svg"
 
+[autoload]
+
+GameStatus="*res://src/Systems/Game/GameStatus.gd"
+
 [rendering]
 
 renderer/rendering_method="mobile"

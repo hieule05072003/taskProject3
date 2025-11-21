@@ -75,12 +75,21 @@ func add_gold(amount: int) -> void:
 ## Add multiple resources at once
 ## @param yields: Dictionary with keys {food, wood, gold}
 func add_resources(yields: Dictionary) -> void:
+	print("[GameStatus] add_resources() called with: Food +%d, Wood +%d, Gold +%d" % [
+		yields.get("food", 0),
+		yields.get("wood", 0),
+		yields.get("gold", 0)
+	])
+	print("[GameStatus] BEFORE: Food=%d, Wood=%d, Gold=%d" % [food, wood, gold])
+
 	if yields.has("food"):
 		food += yields["food"]
 	if yields.has("wood"):
 		wood += yields["wood"]
 	if yields.has("gold"):
 		gold += yields["gold"]
+
+	print("[GameStatus] AFTER: Food=%d, Wood=%d, Gold=%d" % [food, wood, gold])
 
 ## Subtract food from player's total
 ## @param amount: Amount to subtract
