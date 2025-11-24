@@ -172,3 +172,56 @@ func get_harvestable_resource_at_position(character: Character) -> ResourceStatu
 ## @returns: true if harvesting should begin
 func should_auto_harvest(character: Character) -> bool:
 	return get_harvestable_resource_at_position(character) != null
+
+## Execute a SINGLE harvest action (for turn-based system)
+## Called by TurnManager for each of the 7 actions
+## @param character: Character performing the harvest
+## @param resource: Resource being harvested
+## @returns: Total yield from this single action
+func execute_single_harvest_action(character: Character, resource: ResourceStatus) -> int:
+	const DEBUG_PREFIX = "[HarvestingSystem]"
+
+	# Validate inputs
+	if character == null or resource == null:
+		push_error("%s Cannot execute harvest: character or resource is null" % DEBUG_PREFIX)
+		return 0
+
+	# Check if character can harvest this resource
+	if not character.can_harvest_resource(resource):
+		var char_name = character.character_class if "character_class" in character else character.name
+		push_warning("%s %s cannot harvest %s (missing required ability)" % [
+			DEBUG_PREFIX,
+			char_name,
+			resource.get_resource_name()
+		])
+		return 0
+
+	# Perform harvest
+	var yields = resource.harvest(character.workPerAction)
+
+	# Calculate total yield (sum of all resources)
+	var total_yield = yields["food"] + yields["wood"] + yields["gold"]
+
+	# Add to GameStatus
+	var game_status = get_node_or_null("/root/GameStatus")
+	if game_status != null:
+		game_status.add_resources(yields)
+
+	# Decrease actions remaining
+	if resource.has("actions_remaining"):
+		resource.actions_remaining -= 1
+	else:
+		# Add actions_remaining if it doesn't exist (for new system)
+		resource.actions_remaining = 6  # 7 total, minus this action = 6 remaining
+
+	# Check if resource should be depleted
+	if resource.actions_remaining <= 0:
+		print("%s Resource %s depleted!" % [DEBUG_PREFIX, resource.get_resource_name()])
+		resource.exists = false  # Mark as no longer existing
+
+		# Remove from map
+		if resource_manager != null:
+			resource_manager.remove_resource(resource.coordinate)
+			resource_depleted.emit(resource)
+
+	return total_yield

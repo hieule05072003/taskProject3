@@ -24,19 +24,19 @@ signal level_changed(new_level: int)
 ## === Game Resources ===
 
 ## Amount of Food the player has
-var food: int = 0:
+var food: int = 50:
 	set(value):
 		food = max(0, value)
 		resources_changed.emit(food, wood, gold)
 
 ## Amount of Wood the player has
-var wood: int = 0:
+var wood: int = 50:
 	set(value):
 		wood = max(0, value)
 		resources_changed.emit(food, wood, gold)
 
 ## Amount of Gold the player has
-var gold: int = 0:
+var gold: int = 50:
 	set(value):
 		gold = max(0, value)
 		resources_changed.emit(food, wood, gold)

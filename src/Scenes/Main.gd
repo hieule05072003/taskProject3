@@ -21,10 +21,18 @@ extends Node2D
 var resource_manager: ResourceManager = null
 var harvesting_system: HarvestingSystem = null
 var resource_renderer: ResourceRenderer = null
+var character_manager: CharacterManager = null
 
 ## Simple UI (new clean approach)
 var resource_counter_label: Label = null
 var harvest_progress_label: Label = null
+
+## Turn System UI
+var execute_turn_button: Button = null
+var phase_indicator_label: Label = null
+var turn_counter_label: Label = null
+var upkeep_warning_label: Label = null
+var action_progress_label: Label = null  # Shows "Action X/7" during execution
 
 ## Current generation mode
 enum GenerationMode { ISLAND, NOISE, CLUSTERED, CHECKERBOARD, TEST_PATTERN }
@@ -89,25 +97,69 @@ func _ready() -> void:
 	character_renderer.setup(hex_tilemap, tile_map_layer)
 	print()
 
-	# Add Archer character at center of map
-	print("STEP 4.10: Adding Archer character at center (10, 10)...")
-	var archer_coord = HexCoordinate.new(10, 10)
-	var archer = Character.new(
-		"archer_01",
-		"Archer",
+	# Add 3 specialized characters (Phase 2)
+	print("STEP 4.10: Adding 3 specialized characters...")
+	print("  Creating Hunter, Chopper, and Miner team...")
+
+	# Create Hunter (Archer sprite) - Specializes in hunting animals for food
+	var hunter_coord = HexCoordinate.new(9, 10)
+	var hunter = Character.new(
+		"hunter_01",
+		"Hunter",
 		"res://Character/Player/Archer_Idle.png",
-		archer_coord,
+		hunter_coord,
 		Character.CharacterType.PLAYER
 	)
-	# Configure Archer with harvesting abilities (Part 2)
-	archer.set_abilities(true, true, true)  # canHunt=true, canChop=true, canMine=true (ALL ENABLED FOR TESTING)
-	archer.set_stats(100, 15, 5, 2)  # HP=100, Attack=15, WorkPerAction=5, Range=2
-	character_renderer.add_character(archer)
+	hunter.character_class = "Hunter"
+	hunter.set_abilities(true, false, false)  # canHunt=true ONLY
+	hunter.set_stats(100, 15, 5, 2)  # HP=100, Attack=15, WorkPerAction=5, Range=2
+	character_renderer.add_character(hunter)
+	print("    ✓ Hunter created at (9, 10) - Ability: Hunt (Sheep → Food)")
+
+	# Create Chopper (Warrior sprite) - Specializes in chopping trees for wood
+	var chopper_coord = HexCoordinate.new(10, 10)
+	var chopper = Character.new(
+		"chopper_01",
+		"Chopper",
+		"res://Character/Player/Warrior_Idle.png",
+		chopper_coord,
+		Character.CharacterType.PLAYER
+	)
+	chopper.character_class = "Chopper"
+	chopper.set_abilities(false, true, false)  # canChop=true ONLY
+	chopper.set_stats(100, 15, 5, 2)  # HP=100, Attack=15, WorkPerAction=5, Range=2
+	character_renderer.add_character(chopper)
+	print("    ✓ Chopper created at (10, 10) - Ability: Chop (Trees → Wood)")
+
+	# Create Miner (Pawn sprite) - Specializes in mining rocks and gold
+	var miner_coord = HexCoordinate.new(11, 10)
+	var miner = Character.new(
+		"miner_01",
+		"Miner",
+		"res://Character/Player/Pawn_Blue.png",
+		miner_coord,
+		Character.CharacterType.PLAYER
+	)
+	miner.character_class = "Miner"
+	miner.set_abilities(false, false, true)  # canMine=true ONLY
+	miner.set_stats(100, 15, 5, 2)  # HP=100, Attack=15, WorkPerAction=5, Range=2
+	character_renderer.add_character(miner)
+	print("    ✓ Miner created at (11, 10) - Ability: Mine (Rocks → Gold)")
+	print("  ✓ 3-character team complete!")
 	print()
 
 	# Part 2: Setup resource and harvesting systems
 	print("STEP 5: Setting up Part 2 - Resource & Harvesting System...")
 	setup_part2_systems()
+	print()
+
+	# Register all characters with CharacterManager
+	print("STEP 5.5: Registering characters with CharacterManager...")
+	character_manager.add_character(hunter)
+	character_manager.add_character(chopper)
+	character_manager.add_character(miner)
+	print("  ✓ All 3 characters registered with CharacterManager")
+	print("  ✓ CharacterManager now tracking: %d characters" % character_manager.get_character_count())
 	print()
 
 	# Test save functionality
@@ -208,6 +260,17 @@ func setup_part2_systems() -> void:
 	add_child(resource_renderer)
 	print("  ✓ ResourceRenderer created and initialized")
 
+	# Create CharacterManager node
+	character_manager = CharacterManager.new()
+	character_manager.name = "CharacterManager"
+	add_child(character_manager)
+	print("  ✓ CharacterManager created and initialized")
+
+	# Connect TurnManager to our systems
+	TurnManager.character_manager = character_manager
+	TurnManager.harvesting_system = harvesting_system
+	print("  ✓ TurnManager connected to systems")
+
 	# Create NEW simple UI with CanvasLayer (stays fixed on screen!)
 	print("\n  [UI] Creating simple resource counter...")
 	var ui_canvas = CanvasLayer.new()
@@ -235,6 +298,63 @@ func setup_part2_systems() -> void:
 	ui_canvas.add_child(harvest_progress_label)
 	print("  ✓ Harvest progress label created at (10, 50), initially hidden")
 
+	# Create turn system UI
+	print("\n  [UI] Creating turn system UI...")
+
+	# Execute Turn button (bottom center)
+	execute_turn_button = Button.new()
+	execute_turn_button.text = "EXECUTE TURN"
+	# Position relative to viewport - bottom center
+	var viewport_size = get_viewport().get_visible_rect().size
+	execute_turn_button.position = Vector2(
+		(viewport_size.x - 200) / 2,  # Center horizontally (button width is 200)
+		viewport_size.y - 80  # 80 pixels from bottom
+	)
+	execute_turn_button.size = Vector2(200, 60)
+	execute_turn_button.add_theme_font_size_override("font_size", 20)
+	execute_turn_button.pressed.connect(_on_execute_turn_pressed)
+	ui_canvas.add_child(execute_turn_button)
+	print("  ✓ Execute Turn button created at %s (viewport size: %s)" % [execute_turn_button.position, viewport_size])
+
+	# Phase indicator (top center)
+	phase_indicator_label = Label.new()
+	phase_indicator_label.position = Vector2((viewport_size.x - 300) / 2, 10)  # Centered
+	phase_indicator_label.add_theme_font_size_override("font_size", 28)
+	phase_indicator_label.add_theme_color_override("font_color", Color.CYAN)
+	phase_indicator_label.text = "PLANNING PHASE"
+	ui_canvas.add_child(phase_indicator_label)
+	print("  ✓ Phase indicator created at %s" % phase_indicator_label.position)
+
+	# Turn counter (top right)
+	turn_counter_label = Label.new()
+	turn_counter_label.position = Vector2(viewport_size.x - 150, 10)
+	turn_counter_label.add_theme_font_size_override("font_size", 24)
+	turn_counter_label.add_theme_color_override("font_color", Color.WHITE)
+	turn_counter_label.text = "Turn: 1"
+	ui_canvas.add_child(turn_counter_label)
+	print("  ✓ Turn counter created at %s" % turn_counter_label.position)
+
+	# Upkeep warning (top right, below turn counter)
+	upkeep_warning_label = Label.new()
+	upkeep_warning_label.position = Vector2(viewport_size.x - 200, 45)
+	upkeep_warning_label.add_theme_font_size_override("font_size", 18)
+	upkeep_warning_label.add_theme_color_override("font_color", Color.ORANGE)
+	upkeep_warning_label.text = "Next upkeep: 5 food"
+	ui_canvas.add_child(upkeep_warning_label)
+	print("  ✓ Upkeep warning created at %s" % upkeep_warning_label.position)
+
+	# Action progress label (top-left corner, below resources, shows during execution)
+	action_progress_label = Label.new()
+	action_progress_label.position = Vector2(20, 60)
+	action_progress_label.add_theme_font_size_override("font_size", 32)
+	action_progress_label.add_theme_color_override("font_color", Color.YELLOW)
+	action_progress_label.text = "Action 0/7"
+	action_progress_label.visible = false  # Hidden by default
+	ui_canvas.add_child(action_progress_label)
+	print("  ✓ Action progress label created (top-left corner, initially hidden)")
+
+	print("  ✓ Turn system UI complete")
+
 	# Place test resources on the map
 	place_test_resources()
 	print("  ✓ Test resources placed on map")
@@ -255,6 +375,19 @@ func setup_part2_systems() -> void:
 	harvesting_system.harvesting_completed.connect(_on_harvesting_completed)
 	harvesting_system.resource_depleted.connect(_on_resource_depleted)
 	print("  ✓ Connected to HarvestingSystem signals")
+
+	# Connect TurnManager signals
+	TurnManager.phase_changed.connect(_on_phase_changed)
+	TurnManager.turn_started.connect(_on_turn_started)
+	TurnManager.execution_started.connect(_on_execution_started)
+	TurnManager.action_executed.connect(_on_action_executed)
+	TurnManager.execution_completed.connect(_on_execution_completed)
+	TurnManager.game_over.connect(_on_game_over)
+	print("  ✓ Connected to TurnManager signals")
+
+	# Start the turn system
+	TurnManager.start_game()
+	print("  ✓ Turn system started")
 
 	print("\n  === PART 2 CONTROLS ===")
 	print("  [Left Click] - Select character OR move selected character")
@@ -319,6 +452,102 @@ func _on_harvesting_completed(character: Character, resource: ResourceStatus, to
 ## Signal handler: When a resource is depleted
 func _on_resource_depleted(resource: ResourceStatus) -> void:
 	pass  # Just log in console already
+
+## === Turn System Signal Handlers ===
+
+## Signal handler: When turn phase changes
+func _on_phase_changed(new_phase: TurnManager.GamePhase) -> void:
+	var phase_name = TurnManager.GamePhase.keys()[new_phase]
+	print("[Main] Phase changed to: %s" % phase_name)
+
+	# Update phase indicator label
+	if phase_indicator_label:
+		match new_phase:
+			TurnManager.GamePhase.PLANNING:
+				phase_indicator_label.text = "PLANNING PHASE"
+				phase_indicator_label.add_theme_color_override("font_color", Color.CYAN)
+				execute_turn_button.disabled = false
+			TurnManager.GamePhase.EXECUTING:
+				phase_indicator_label.text = "EXECUTING..."
+				phase_indicator_label.add_theme_color_override("font_color", Color.YELLOW)
+				execute_turn_button.disabled = true
+			TurnManager.GamePhase.RESOLUTION:
+				phase_indicator_label.text = "RESOLVING TURN..."
+				phase_indicator_label.add_theme_color_override("font_color", Color.ORANGE)
+				execute_turn_button.disabled = true
+			TurnManager.GamePhase.GAME_OVER:
+				phase_indicator_label.text = "GAME OVER"
+				phase_indicator_label.add_theme_color_override("font_color", Color.RED)
+				execute_turn_button.disabled = true
+
+## Signal handler: When a new turn starts
+func _on_turn_started(turn_number: int) -> void:
+	print("[Main] Turn %d started" % turn_number)
+
+	# Update turn counter
+	if turn_counter_label:
+		turn_counter_label.text = "Turn: %d" % turn_number
+
+	# Update upkeep warning
+	if upkeep_warning_label:
+		var next_upkeep = GameStatus.food_expense_per_turn
+		upkeep_warning_label.text = "Next upkeep: %d food" % next_upkeep
+
+		# Warning color if food is low
+		if GameStatus.food < next_upkeep:
+			upkeep_warning_label.add_theme_color_override("font_color", Color.RED)
+		elif GameStatus.food < next_upkeep * 2:
+			upkeep_warning_label.add_theme_color_override("font_color", Color.ORANGE)
+		else:
+			upkeep_warning_label.add_theme_color_override("font_color", Color.WHITE)
+
+## Signal handler: When game ends
+func _on_game_over(reason: String) -> void:
+	print("[Main] GAME OVER: %s" % reason)
+
+	# Show game over message
+	if phase_indicator_label:
+		phase_indicator_label.text = "GAME OVER - %s" % reason
+		phase_indicator_label.add_theme_color_override("font_color", Color.RED)
+
+	# TODO: Show proper game over screen with restart button
+
+## Signal handler: When turn execution starts
+func _on_execution_started() -> void:
+	print("[Main] Turn execution started")
+
+	# Show action progress label
+	if action_progress_label:
+		action_progress_label.visible = true
+		action_progress_label.text = "Action 0/7"
+
+## Signal handler: When an action is executed
+func _on_action_executed(action_number: int) -> void:
+	print("[Main] Action %d/7 executed" % action_number)
+
+	# Update action progress label
+	if action_progress_label:
+		action_progress_label.text = "Action %d/7" % action_number
+
+## Signal handler: When turn execution completes
+func _on_execution_completed() -> void:
+	print("[Main] Turn execution completed")
+
+	# Hide action progress label
+	if action_progress_label:
+		action_progress_label.visible = false
+
+## Button handler: Execute Turn button pressed
+func _on_execute_turn_pressed() -> void:
+	print("[Main] Execute Turn button pressed")
+
+	# Check if we can execute
+	if not TurnManager.can_player_interact():
+		push_warning("[Main] Cannot execute turn - not in PLANNING phase")
+		return
+
+	# Execute the turn
+	TurnManager.execute_turn()
 
 func _process(delta: float) -> void:
 	# Update UI every frame using GameStatus autoload
@@ -591,12 +820,25 @@ func reset_camera() -> void:
 
 ## Handle tile click - Part 2: Character selection and movement
 func handle_tile_click(screen_pos: Vector2) -> void:
+	# Only allow interaction during PLANNING phase
+	if not TurnManager.can_player_interact():
+		print("==> Cannot interact - not in PLANNING phase (current: %s)" % TurnManager.get_phase_name())
+		return
+
 	# Convert screen position to world position (accounting for camera)
 	var world_pos = screen_pos + camera.get_screen_center_position() - get_viewport_rect().size / 2
 
 	# Part 2: First, check if clicking on a character
 	if character_renderer.select_character_at_position(world_pos):
-		print("==> Character selected")
+		var selected_char = character_renderer.get_selected_character()
+		print("==> Character selected: %s at (%d, %d)" % [
+			selected_char.name,
+			selected_char.position.q,
+			selected_char.position.r
+		])
+
+		# Also update CharacterManager selection
+		character_manager.select_character(selected_char)
 		return  # Character selected, don't process tile click
 
 	# Get the tile coordinate at mouse position
@@ -607,30 +849,13 @@ func handle_tile_click(screen_pos: Vector2) -> void:
 		if character_renderer.has_selected_character():
 			var selected_char = character_renderer.get_selected_character()
 
+			# Try to move character (simple teleport for now)
 			if character_renderer.move_selected_character_to(coord):
 				print("==> Moved %s to (%d, %d)" % [selected_char.name, coord.q, coord.r])
 
-				# DEBUG: Check if resource_manager exists
-				if resource_manager == null:
-					print("==> ERROR: resource_manager is NULL!")
-					return
+				# NOTE: NO auto-harvesting! Harvesting happens during turn execution.
+				# Character just moves during PLANNING phase.
 
-				# Check if there's a resource at the new position
-				print("==> DEBUG: Checking for resource at (%d, %d)..." % [coord.q, coord.r])
-				var resource = resource_manager.get_resource_at(coord)
-
-				if resource != null:
-					print("==> Resource found at destination: %s" % resource.get_resource_name())
-
-					# Check if character can harvest it
-					if selected_char.can_harvest_resource(resource):
-						print("==> Starting 7-action harvest...")
-						await harvesting_system.execute_harvest_actions(selected_char, resource)
-					else:
-						print("==> Character cannot harvest %s (missing ability)" % resource.get_resource_name())
-				else:
-					print("==> DEBUG: No resource found at this position")
-					print("==> DEBUG: Total resources in manager: %d" % resource_manager.get_resource_count())
 			else:
 				print("==> Cannot move to (%d, %d)" % [coord.q, coord.r])
 		else:

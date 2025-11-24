@@ -68,10 +68,10 @@ func add_character(character: Character) -> void:
 	var texture_size = sprite.texture.get_size()
 	print("  ✓ Texture loaded: %s (size: %s)" % [character.sprite_path, texture_size])
 
-	# Smart sprite sheet handling - assume horizontal sprite sheet
-	# If width is significantly larger than height, it's likely a sprite sheet
+	# Smart sprite sheet handling
+	# Check if this is a sprite sheet (horizontal strip or grid)
 	if texture_size.x > texture_size.y * 1.5:
-		# Calculate frame width (assuming 6 frames for Archer_Idle)
+		# Horizontal sprite sheet (like Archer_Idle)
 		var frame_count = 6  # Archer_Idle has 6 frames
 		var frame_width = texture_size.x / frame_count
 		var frame_height = texture_size.y
@@ -79,7 +79,17 @@ func add_character(character: Character) -> void:
 		# Configure region to show only first frame
 		sprite.region_enabled = true
 		sprite.region_rect = Rect2(0, 0, frame_width, frame_height)
-		print("  ✓ Sprite sheet detected - showing first frame: %dx%d" % [frame_width, frame_height])
+		print("  ✓ Horizontal sprite sheet detected - showing first frame: %dx%d" % [frame_width, frame_height])
+	elif texture_size.x == texture_size.y and texture_size.x > 256:
+		# Square texture that's large = likely a grid sprite sheet (like Pawn_Blue)
+		# Assume 6x6 grid for 1152x1152 images
+		var grid_size = 6  # 6x6 grid
+		var frame_size = texture_size.x / grid_size
+
+		# Configure region to show only first frame (top-left corner)
+		sprite.region_enabled = true
+		sprite.region_rect = Rect2(0, 0, frame_size, frame_size)
+		print("  ✓ Grid sprite sheet detected (%dx%d grid) - showing first frame: %dx%d" % [grid_size, grid_size, frame_size, frame_size])
 	else:
 		print("  ✓ Single sprite detected (no region needed)")
 

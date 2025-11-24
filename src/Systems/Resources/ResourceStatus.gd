@@ -37,6 +37,19 @@ var maxHP: int
 ## Position of the resource on the hex grid
 var coordinate: HexCoordinate
 
+## Alias for coordinate (for consistency)
+var position: HexCoordinate:
+	get:
+		return coordinate
+	set(value):
+		coordinate = value
+
+## Number of actions remaining until resource is depleted (for turn-based system)
+var actions_remaining: int = 7
+
+## Whether this resource still exists (not depleted)
+var exists: bool = true
+
 ## Food yield per work unit
 var yield_food: int = 0
 

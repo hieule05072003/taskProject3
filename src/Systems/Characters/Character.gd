@@ -17,6 +17,13 @@ var sprite_path: String
 ## Current position on the hex grid
 var current_coordinate: HexCoordinate
 
+## Alias for current_coordinate (for consistency with other code)
+var position: HexCoordinate:
+	get:
+		return current_coordinate
+	set(value):
+		current_coordinate = value
+
 ## Character type (for future use: player, enemy, neutral)
 enum CharacterType {
 	PLAYER,
@@ -24,6 +31,12 @@ enum CharacterType {
 	NEUTRAL
 }
 var character_type: CharacterType = CharacterType.PLAYER
+
+## Specialized character class (Hunter, Chopper, Miner, Allrounder)
+var character_class: String = "Allrounder"
+
+## Assigned resource for this turn (set during planning phase)
+var assigned_resource = null
 
 ## === Part 2: Character Attributes ===
 
