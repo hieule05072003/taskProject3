@@ -102,16 +102,38 @@ func render_resource(resource: ResourceStatus) -> void:
 	# Get texture size
 	var texture_size = sprite.texture.get_size()
 
-	# Handle sprite sheets (like HappySheep_Bouncing which might be animated)
-	if texture_size.x > texture_size.y * 1.5:
+	# Debug: Print texture dimensions for each resource type
+	print("  [ResourceRenderer] %s texture: %.0fx%.0f (ratio: %.2f)" % [
+		resource.get_resource_name(),
+		texture_size.x,
+		texture_size.y,
+		texture_size.x / texture_size.y
+	])
+
+	# Resource-specific sprite sheet handling
+	if resource.resource_type == ResourceStatus.ResourceType.TREE:
+		# Tree sprite is 768x576 - assume 4x3 grid (12 frames)
+		# Show only first frame (top-left: 192x192)
+		var grid_cols = 4
+		var grid_rows = 3
+		var frame_width = texture_size.x / grid_cols
+		var frame_height = texture_size.y / grid_rows
+
+		sprite.region_enabled = true
+		sprite.region_rect = Rect2(0, 0, frame_width, frame_height)
+		texture_size = Vector2(frame_width, frame_height)
+		print("  ✓ Tree sprite sheet detected (4x3 grid) - showing first frame: %dx%d" % [frame_width, frame_height])
+	# Handle other horizontal sprite sheets (like HappySheep_Bouncing)
+	elif texture_size.x > texture_size.y * 1.5:
 		# Likely a sprite sheet - show first frame
-		var frame_count = 6  # Assume 6 frames for sheep animation
+		var frame_count = 6
 		var frame_width = texture_size.x / frame_count
 		var frame_height = texture_size.y
 
 		sprite.region_enabled = true
 		sprite.region_rect = Rect2(0, 0, frame_width, frame_height)
 		texture_size = Vector2(frame_width, frame_height)
+		print("  ✓ Horizontal sprite sheet detected (%d frames) - showing first frame: %dx%d" % [frame_count, frame_width, frame_height])
 
 	# Scale to fit hex tile (target ~40-50 pixels)
 	var target_size = 45
