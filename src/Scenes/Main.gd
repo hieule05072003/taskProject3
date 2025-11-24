@@ -34,6 +34,13 @@ var turn_counter_label: Label = null
 var upkeep_warning_label: Label = null
 var action_progress_label: Label = null  # Shows "Action X/7" during execution
 
+## Phase 5: Character info panel UI
+var character_info_panel: PanelContainer = null
+var char_info_name_label: Label = null
+var char_info_position_label: Label = null
+var char_info_abilities_label: Label = null
+var char_info_assignment_label: Label = null
+
 ## Current generation mode
 enum GenerationMode { ISLAND, NOISE, CLUSTERED, CHECKERBOARD, TEST_PATTERN }
 var current_mode: GenerationMode = GenerationMode.ISLAND
@@ -353,6 +360,55 @@ func setup_part2_systems() -> void:
 	ui_canvas.add_child(action_progress_label)
 	print("  ✓ Action progress label created (top-left corner, initially hidden)")
 
+	# Phase 5: Character info panel (right side, shows when character selected)
+	character_info_panel = PanelContainer.new()
+	character_info_panel.position = Vector2(viewport_size.x - 250, 150)
+	character_info_panel.custom_minimum_size = Vector2(230, 200)
+	character_info_panel.visible = false  # Hidden by default
+
+	# Create VBoxContainer for vertical layout
+	var info_vbox = VBoxContainer.new()
+	character_info_panel.add_child(info_vbox)
+
+	# Character name label
+	char_info_name_label = Label.new()
+	char_info_name_label.add_theme_font_size_override("font_size", 20)
+	char_info_name_label.add_theme_color_override("font_color", Color.YELLOW)
+	char_info_name_label.text = "HUNTER"
+	info_vbox.add_child(char_info_name_label)
+
+	# Position label
+	char_info_position_label = Label.new()
+	char_info_position_label.add_theme_font_size_override("font_size", 14)
+	char_info_position_label.text = "Position: (0, 0)"
+	info_vbox.add_child(char_info_position_label)
+
+	# Spacer
+	var spacer1 = Label.new()
+	spacer1.text = ""
+	info_vbox.add_child(spacer1)
+
+	# Abilities label
+	char_info_abilities_label = Label.new()
+	char_info_abilities_label.add_theme_font_size_override("font_size", 14)
+	char_info_abilities_label.text = "Abilities:\n✓ Hunt\n✗ Chop\n✗ Mine"
+	info_vbox.add_child(char_info_abilities_label)
+
+	# Spacer
+	var spacer2 = Label.new()
+	spacer2.text = ""
+	info_vbox.add_child(spacer2)
+
+	# Assignment label
+	char_info_assignment_label = Label.new()
+	char_info_assignment_label.add_theme_font_size_override("font_size", 14)
+	char_info_assignment_label.add_theme_color_override("font_color", Color.LIGHT_GREEN)
+	char_info_assignment_label.text = "No resource assigned"
+	info_vbox.add_child(char_info_assignment_label)
+
+	ui_canvas.add_child(character_info_panel)
+	print("  ✓ Character info panel created (right side, initially hidden)")
+
 	print("  ✓ Turn system UI complete")
 
 	# Place test resources on the map
@@ -397,32 +453,145 @@ func setup_part2_systems() -> void:
 	print("  ========================\n")
 
 ## Place test resources on the map for testing
+## Phase 4: Place resources in clusters (70-80%) and scattered (20-30%)
 func place_test_resources() -> void:
-	print("  DEBUG: Placing resources...")
+	print("  DEBUG: Placing resources with clustered generation...")
 
-	# Place trees (can be chopped for wood)
-	var tree1 = resource_manager.place_resource(HexCoordinate.new(12, 10), ResourceStatus.ResourceType.TREE)
-	print("    ✓ Tree at (12, 10): %s" % (tree1 if tree1 else "FAILED"))
-	var tree2 = resource_manager.place_resource(HexCoordinate.new(13, 11), ResourceStatus.ResourceType.TREE)
-	print("    ✓ Tree at (13, 11): %s" % (tree2 if tree2 else "FAILED"))
+	# Phase 4: Clustered resource placement
+	# 70-80% in clusters, 20-30% scattered
+	var num_clusters = 8  # 8 clusters of 2-3 resources each = 16-24 resources (70-80%)
+	var num_scattered = 8  # 8 scattered resources (20-30%)
 
-	# Place sheep (can be hunted for food)
-	var sheep1 = resource_manager.place_resource(HexCoordinate.new(8, 10), ResourceStatus.ResourceType.SHEEP)
-	print("    ✓ Sheep at (8, 10): %s" % (sheep1 if sheep1 else "FAILED"))
-	var sheep2 = resource_manager.place_resource(HexCoordinate.new(9, 9), ResourceStatus.ResourceType.SHEEP)
-	print("    ✓ Sheep at (9, 9): %s" % (sheep2 if sheep2 else "FAILED"))
+	# Place clusters
+	var clustered_count = place_clustered_resources(num_clusters)
+	print("    ✓ Placed %d resources in %d clusters" % [clustered_count, num_clusters])
 
-	# Place rocks (can be mined for gold)
-	var rock1 = resource_manager.place_resource(HexCoordinate.new(10, 12), ResourceStatus.ResourceType.ROCK)
-	print("    ✓ Rock at (10, 12): %s" % (rock1 if rock1 else "FAILED"))
-	var rock2 = resource_manager.place_resource(HexCoordinate.new(11, 13), ResourceStatus.ResourceType.ROCK)
-	print("    ✓ Rock at (11, 13): %s" % (rock2 if rock2 else "FAILED"))
+	# Place scattered resources
+	var scattered_count = place_scattered_resources(num_scattered)
+	print("    ✓ Placed %d scattered resources" % scattered_count)
 
-	# Place gold deposit (can be mined for more gold)
-	var gold1 = resource_manager.place_resource(HexCoordinate.new(15, 15), ResourceStatus.ResourceType.GOLD_DEPOSIT)
-	print("    ✓ Gold at (15, 15): %s" % (gold1 if gold1 else "FAILED"))
+	print("  Total resources placed: %d (%.1f%% clustered, %.1f%% scattered)" % [
+		resource_manager.get_resource_count(),
+		(float(clustered_count) / resource_manager.get_resource_count() * 100.0),
+		(float(scattered_count) / resource_manager.get_resource_count() * 100.0)
+	])
 
-	print("  Total resources placed: %d" % resource_manager.get_resource_count())
+## Phase 4: Place resources in clusters
+## @param num_clusters: Number of clusters to generate
+## @returns: Total number of resources placed
+func place_clustered_resources(num_clusters: int) -> int:
+	var total_placed = 0
+	var resource_types = [
+		ResourceStatus.ResourceType.SHEEP,
+		ResourceStatus.ResourceType.TREE,
+		ResourceStatus.ResourceType.ROCK,
+		ResourceStatus.ResourceType.GOLD_DEPOSIT
+	]
+
+	for i in range(num_clusters):
+		# Pick random resource type for this cluster
+		var resource_type = resource_types[randi() % resource_types.size()]
+
+		# Pick random cluster size (2-3 resources)
+		var cluster_size = randi_range(2, 3)
+
+		# Find valid center point for cluster
+		var center = get_random_valid_coordinate_for_resource()
+		if not center:
+			continue  # Skip if no valid location found
+
+		# Place center resource
+		var placed_resource = resource_manager.place_resource(center, resource_type)
+		if placed_resource:
+			total_placed += 1
+
+		# Place remaining resources around center
+		var neighbors = center.get_neighbors()
+		var placed_in_cluster = 1
+
+		for neighbor in neighbors:
+			if placed_in_cluster >= cluster_size:
+				break
+
+			# Check if this neighbor is valid
+			if is_valid_resource_placement(neighbor):
+				placed_resource = resource_manager.place_resource(neighbor, resource_type)
+				if placed_resource:
+					total_placed += 1
+					placed_in_cluster += 1
+
+	return total_placed
+
+## Phase 4: Place scattered individual resources
+## @param count: Number of scattered resources to place
+## @returns: Total number of resources placed
+func place_scattered_resources(count: int) -> int:
+	var total_placed = 0
+	var resource_types = [
+		ResourceStatus.ResourceType.SHEEP,
+		ResourceStatus.ResourceType.TREE,
+		ResourceStatus.ResourceType.ROCK,
+		ResourceStatus.ResourceType.GOLD_DEPOSIT
+	]
+
+	for i in range(count):
+		# Pick random resource type
+		var resource_type = resource_types[randi() % resource_types.size()]
+
+		# Find valid random location
+		var coord = get_random_valid_coordinate_for_resource()
+		if not coord:
+			continue  # Skip if no valid location found
+
+		# Place resource
+		var placed_resource = resource_manager.place_resource(coord, resource_type)
+		if placed_resource:
+			total_placed += 1
+
+	return total_placed
+
+## Phase 4: Get a random valid coordinate for placing a resource
+## @returns: Valid HexCoordinate or null if none found after max attempts
+func get_random_valid_coordinate_for_resource() -> HexCoordinate:
+	var max_attempts = 50
+
+	for attempt in range(max_attempts):
+		# Pick random coordinate within map bounds
+		var q = randi_range(5, hex_tilemap.width - 5)
+		var r = randi_range(5, hex_tilemap.height - 5)
+		var coord = HexCoordinate.new(q, r)
+
+		if is_valid_resource_placement(coord):
+			return coord
+
+	return null  # No valid location found
+
+## Phase 4: Check if a coordinate is valid for resource placement
+## @param coord: Coordinate to check
+## @returns: true if valid (walkable, not occupied)
+func is_valid_resource_placement(coord: HexCoordinate) -> bool:
+	# Check if coordinate is within bounds
+	if not hex_tilemap.is_valid_coordinate(coord):
+		return false
+
+	# Check if tile exists
+	var tile = hex_tilemap.get_tile_info(coord)
+	if not tile:
+		return false
+
+	# Check if tile is walkable (grass or sand, not water or mountain)
+	if not tile.is_walkable():
+		return false
+
+	# Check if tile is already occupied (by character or resource)
+	if tile.is_occupied():
+		return false
+
+	# Check if resource already exists here
+	if resource_manager.has_resource_at(coord):
+		return false
+
+	return true
 
 ## Signal handler: When resources change
 func _on_resources_changed(food: int, wood: int, gold: int) -> void:
@@ -575,15 +744,27 @@ func _input(event: InputEvent) -> void:
 		# Left click to show coordinate
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			handle_tile_click(event.position)
-		# Right click to hide coordinate
+		# Right click to hide coordinate and deselect character
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			coordinate_display.hide_single_coordinate()
+			# Phase 3/5: Also deselect character and hide resource highlights and info panel
+			if character_renderer.has_selected_character():
+				character_renderer.deselect_character()
+				character_manager.deselect_character()
+				resource_renderer.hide_all_highlights()
+				# Phase 5: Hide character info panel
+				hide_character_info_panel()
 
 func handle_input() -> void:
-	# Escape - Part 2: Deselect character (if one is selected), otherwise quit
+	# Escape - Part 2/3/5: Deselect character (if one is selected), otherwise quit
 	if Input.is_action_just_pressed("ui_cancel"):
 		if character_renderer.has_selected_character():
 			character_renderer.deselect_character()
+			character_manager.deselect_character()
+			# Phase 3: Hide resource highlights
+			resource_renderer.hide_all_highlights()
+			# Phase 5: Hide character info panel
+			hide_character_info_panel()
 		else:
 			print("Exiting...")
 			get_tree().quit()
@@ -818,7 +999,97 @@ func reset_camera() -> void:
 	camera.zoom = default_camera_zoom
 	print("\n✓ Camera reset to default position: %s, zoom: %s" % [camera.position, camera.zoom])
 
-## Handle tile click - Part 2: Character selection and movement
+## Phase 3: Assign a resource to a character for harvesting
+## @param character: Character to assign resource to
+## @param resource: Resource to assign
+## @returns: true if assignment successful
+func assign_resource_to_character(character: Character, resource: ResourceStatus) -> bool:
+	if not character or not resource:
+		return false
+
+	# Validate: Resource must be adjacent (distance <= 1)
+	var distance = character.current_coordinate.distance_to(resource.coordinate)
+	if distance > 1:
+		print("==> Cannot assign resource - not adjacent (distance: %d)" % distance)
+		return false
+
+	# Validate: Character must have ability to harvest this resource
+	if not resource_renderer.is_resource_harvestable(character, resource):
+		var char_class = character.character_class if "character_class" in character else "Character"
+		print("==> Cannot assign resource - %s cannot harvest %s" % [
+			char_class,
+			resource.get_resource_name()
+		])
+		return false
+
+	# Assign resource
+	character.assigned_resource = resource
+	print("==> Assigned %s to %s at (%d, %d)" % [
+		resource.get_resource_name(),
+		character.character_class if "character_class" in character else character.name,
+		resource.coordinate.q,
+		resource.coordinate.r
+	])
+
+	# Update visual feedback (change highlight to yellow)
+	resource_renderer.update_assignment_highlight(character)
+
+	# Phase 5: Update character info panel
+	update_character_info_panel(character)
+
+	return true
+
+## Phase 5: Update character info panel with character details
+## @param character: Character to display info for
+func update_character_info_panel(character: Character) -> void:
+	if not character or not character_info_panel:
+		return
+
+	# Show panel
+	character_info_panel.visible = true
+
+	# Update name
+	var char_name = character.character_class if "character_class" in character else character.name
+	char_info_name_label.text = char_name.to_upper()
+
+	# Update position
+	char_info_position_label.text = "Position: (%d, %d)" % [
+		character.current_coordinate.q,
+		character.current_coordinate.r
+	]
+
+	# Update abilities
+	var can_hunt = character.canHunt if "canHunt" in character else false
+	var can_chop = character.canChop if "canChop" in character else false
+	var can_mine = character.canMine if "canMine" in character else false
+
+	char_info_abilities_label.text = "Abilities:\n%s Hunt\n%s Chop\n%s Mine" % [
+		"✓" if can_hunt else "✗",
+		"✓" if can_chop else "✗",
+		"✓" if can_mine else "✗"
+	]
+
+	# Update assignment
+	if character.assigned_resource:
+		var resource = character.assigned_resource
+		var distance = character.current_coordinate.distance_to(resource.coordinate)
+		char_info_assignment_label.text = "Assigned:\n→ %s at (%d, %d)\n  Distance: %d hex" % [
+			resource.get_resource_name(),
+			resource.coordinate.q,
+			resource.coordinate.r,
+			distance
+		]
+		char_info_assignment_label.add_theme_color_override("font_color", Color.LIGHT_GREEN)
+	else:
+		char_info_assignment_label.text = "No resource assigned"
+		char_info_assignment_label.add_theme_color_override("font_color", Color.GRAY)
+
+## Phase 5: Hide character info panel
+func hide_character_info_panel() -> void:
+	if character_info_panel:
+		character_info_panel.visible = false
+
+## Handle tile click - Part 2: Character selection and movement, Part 3: Resource assignment
 func handle_tile_click(screen_pos: Vector2) -> void:
 	# Only allow interaction during PLANNING phase
 	if not TurnManager.can_player_interact():
@@ -839,19 +1110,39 @@ func handle_tile_click(screen_pos: Vector2) -> void:
 
 		# Also update CharacterManager selection
 		character_manager.select_character(selected_char)
+
+		# Phase 3: Show resource highlights for adjacent harvestable resources
+		resource_renderer.show_adjacent_highlights(selected_char)
+
+		# Phase 5: Show character info panel
+		update_character_info_panel(selected_char)
+
 		return  # Character selected, don't process tile click
 
 	# Get the tile coordinate at mouse position
 	var coord = coordinate_display.get_tile_at_position(screen_pos, camera)
 
 	if coord:
-		# Part 2: If a character is selected, try to move it
+		# Part 3: If a character is selected, check if clicking on a resource first
 		if character_renderer.has_selected_character():
 			var selected_char = character_renderer.get_selected_character()
 
-			# Try to move character (simple teleport for now)
+			# Check if there's a resource at this coordinate
+			var resource = resource_manager.get_resource_at(coord)
+			if resource:
+				# Try to assign resource to character
+				if assign_resource_to_character(selected_char, resource):
+					return  # Resource assigned, done
+
+			# No resource or assignment failed, try to move character instead
 			if character_renderer.move_selected_character_to(coord):
 				print("==> Moved %s to (%d, %d)" % [selected_char.name, coord.q, coord.r])
+
+				# Phase 3: Update highlights after move (adjacency may have changed)
+				resource_renderer.show_adjacent_highlights(selected_char)
+
+				# Phase 5: Update character info panel (position changed)
+				update_character_info_panel(selected_char)
 
 				# NOTE: NO auto-harvesting! Harvesting happens during turn execution.
 				# Character just moves during PLANNING phase.

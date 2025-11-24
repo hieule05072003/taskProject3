@@ -29,6 +29,15 @@ const RESOURCE_SPRITES = {
 ## Whether resources are visible
 var resources_visible: bool = true
 
+## === Phase 3: Resource Highlighting System ===
+
+## Dictionary of coordinate -> highlight Sprite2D
+var resource_highlights: Dictionary = {}
+
+## Highlight colors
+var adjacent_highlight_color: Color = Color(0.0, 1.0, 0.5, 0.6)  # Green-cyan for harvestable
+var assigned_highlight_color: Color = Color(1.0, 1.0, 0.0, 0.7)  # Yellow for assigned
+
 func _ready() -> void:
 	pass
 
@@ -165,3 +174,131 @@ func _on_resource_depleted(coordinate: HexCoordinate, resource: ResourceStatus) 
 ## Get resource count
 func get_resource_sprite_count() -> int:
 	return resource_sprites.size()
+
+## === Phase 3: Resource Highlighting Methods ===
+
+## Create a highlight sprite for a resource
+## @param coordinate: Resource coordinate to highlight
+## @param color: Highlight color
+func create_highlight_for_resource(coordinate: HexCoordinate, color: Color) -> void:
+	# Don't create if already exists
+	if resource_highlights.has(coordinate):
+		# Update color instead
+		var highlight = resource_highlights[coordinate]
+		highlight.modulate = color
+		return
+
+	# Get the resource sprite to base highlight on
+	if not resource_sprites.has(coordinate):
+		return
+
+	var resource_sprite = resource_sprites[coordinate]
+
+	# Create highlight sprite
+	var highlight = Sprite2D.new()
+	highlight.name = "ResourceHighlight_%s" % coordinate
+	highlight.z_index = 49  # Just below resource sprite (50)
+	highlight.centered = true
+	highlight.position = resource_sprite.position
+	highlight.modulate = color
+
+	# Use same texture as resource
+	highlight.texture = resource_sprite.texture
+	if resource_sprite.region_enabled:
+		highlight.region_enabled = true
+		highlight.region_rect = resource_sprite.region_rect
+
+	# Make highlight slightly larger (30% bigger)
+	highlight.scale = resource_sprite.scale * 1.3
+
+	add_child(highlight)
+	resource_highlights[coordinate] = highlight
+
+## Show highlights for resources adjacent to character
+## @param character: Character whose adjacent resources to highlight
+func show_adjacent_highlights(character: Character) -> void:
+	if not character:
+		return
+
+	# Hide any existing highlights first
+	hide_all_highlights()
+
+	# Get adjacent resources
+	var adjacent_resources = get_adjacent_resources(character)
+
+	# Highlight each harvestable resource
+	for resource in adjacent_resources:
+		if is_resource_harvestable(character, resource):
+			# Check if already assigned
+			var is_assigned = (character.assigned_resource == resource)
+			var color = assigned_highlight_color if is_assigned else adjacent_highlight_color
+			create_highlight_for_resource(resource.coordinate, color)
+
+	var harvestable_count = resource_highlights.size()
+	if harvestable_count > 0:
+		print("  ✓ Highlighted %d harvestable adjacent resources" % harvestable_count)
+
+## Hide all resource highlights
+func hide_all_highlights() -> void:
+	for highlight in resource_highlights.values():
+		highlight.queue_free()
+	resource_highlights.clear()
+
+## Check if a character can harvest a resource
+## @param character: Character to check
+## @param resource: Resource to check
+## @returns: true if character has the ability to harvest this resource
+func is_resource_harvestable(character: Character, resource: ResourceStatus) -> bool:
+	if not character or not resource:
+		return false
+
+	# Check if resource still exists
+	if "exists" in resource and not resource.exists:
+		return false
+
+	# Check if resource has actions remaining
+	if "actions_remaining" in resource and resource.actions_remaining <= 0:
+		return false
+
+	# Check ability match
+	match resource.resource_type:
+		ResourceStatus.ResourceType.SHEEP:
+			return character.canHunt if "canHunt" in character else false
+		ResourceStatus.ResourceType.TREE:
+			return character.canChop if "canChop" in character else false
+		ResourceStatus.ResourceType.ROCK, ResourceStatus.ResourceType.GOLD_DEPOSIT:
+			return character.canMine if "canMine" in character else false
+
+	return false
+
+## Get all resources adjacent to a character
+## @param character: Character to check around
+## @returns: Array of ResourceStatus objects
+func get_adjacent_resources(character: Character) -> Array:
+	var adjacent = []
+
+	if not character or not resource_manager:
+		return adjacent
+
+	# Get all 6 neighbor coordinates
+	var neighbors = character.current_coordinate.get_neighbors()
+
+	# Check each neighbor for a resource
+	for neighbor in neighbors:
+		var resource = resource_manager.get_resource_at(neighbor)
+		if resource:
+			adjacent.append(resource)
+
+	return adjacent
+
+## Update highlight for assigned resource
+## @param character: Character with assignment
+func update_assignment_highlight(character: Character) -> void:
+	if not character or not character.assigned_resource:
+		return
+
+	var resource = character.assigned_resource
+	if resource_highlights.has(resource.coordinate):
+		var highlight = resource_highlights[resource.coordinate]
+		highlight.modulate = assigned_highlight_color
+		print("  ✓ Updated highlight for assigned resource at %s" % resource.coordinate)

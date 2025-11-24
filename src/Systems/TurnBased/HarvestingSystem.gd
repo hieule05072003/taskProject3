@@ -186,6 +186,20 @@ func execute_single_harvest_action(character: Character, resource: ResourceStatu
 		push_error("%s Cannot execute harvest: character or resource is null" % DEBUG_PREFIX)
 		return 0
 
+	# Phase 3: Validate adjacency - resource must be adjacent to character
+	var distance = character.current_coordinate.distance_to(resource.coordinate)
+	if distance > 1:
+		var char_name = character.character_class if "character_class" in character else character.name
+		push_warning("%s %s cannot harvest %s at (%d, %d) - not adjacent (distance: %d)" % [
+			DEBUG_PREFIX,
+			char_name,
+			resource.get_resource_name(),
+			resource.coordinate.q,
+			resource.coordinate.r,
+			distance
+		])
+		return 0
+
 	# Check if character can harvest this resource
 	if not character.can_harvest_resource(resource):
 		var char_name = character.character_class if "character_class" in character else character.name
@@ -208,7 +222,7 @@ func execute_single_harvest_action(character: Character, resource: ResourceStatu
 		game_status.add_resources(yields)
 
 	# Decrease actions remaining
-	if resource.has("actions_remaining"):
+	if "actions_remaining" in resource:
 		resource.actions_remaining -= 1
 	else:
 		# Add actions_remaining if it doesn't exist (for new system)
