@@ -1472,7 +1472,9 @@ func _on_attack_executed(action_number: int, attacker, defender, damage: int, is
 	if defender is Enemy:  # Check if defender is an Enemy
 		if enemy_renderer:
 			enemy_renderer.update_health_bar(defender)
-	# Note: Character health bars could be updated here if we had a character health bar renderer
+	elif defender is Character:  # Also update character health bars
+		if character_renderer:
+			character_renderer.update_health_bar(defender)
 
 ## Signal handler: When victory is achieved
 func _on_victory_achieved(level: int) -> void:

@@ -29,6 +29,16 @@ var selection_highlights: Dictionary = {}
 ## Selection highlight color
 var selection_color: Color = Color(1.0, 1.0, 0.0, 0.8)  # Yellow with some transparency
 
+## === Part 3: Character Health Bar System ===
+
+## Health bar settings
+const HEALTH_BAR_WIDTH = 50.0
+const HEALTH_BAR_HEIGHT = 6.0
+const HEALTH_BAR_OFFSET_Y = -40.0  # Above the sprite
+
+## Dictionary of character_id -> ProgressBar (health bars)
+var character_health_bars: Dictionary = {}
+
 func _ready() -> void:
 	pass
 
@@ -135,6 +145,12 @@ func add_character(character: Character) -> void:
 	add_child(highlight)
 	selection_highlights[character.id] = highlight
 
+	# Part 3: Create health bar (initially hidden)
+	var health_bar = create_health_bar(character)
+	health_bar.position = world_pos + Vector2(-HEALTH_BAR_WIDTH / 2, HEALTH_BAR_OFFSET_Y)
+	add_child(health_bar)
+	character_health_bars[character.id] = health_bar
+
 	# Update tile owner field
 	if hex_tilemap:
 		hex_tilemap.set_tile_info(character.current_coordinate, -1, character)
@@ -165,6 +181,12 @@ func remove_character(character_id: String) -> void:
 		highlight.queue_free()
 		selection_highlights.erase(character_id)
 
+	# Part 3: Remove health bar
+	if character_health_bars.has(character_id):
+		var health_bar = character_health_bars[character_id]
+		health_bar.queue_free()
+		character_health_bars.erase(character_id)
+
 	# Deselect if this was the selected character
 	if selected_character_id == character_id:
 		selected_character_id = ""
@@ -173,6 +195,53 @@ func remove_character(character_id: String) -> void:
 	characters.erase(character_id)
 
 	print("✓ Removed character '%s'" % character.name)
+
+## Create a health bar for a character
+## @param character: The character to create health bar for
+## @returns: ProgressBar node
+func create_health_bar(character: Character) -> ProgressBar:
+	var health_bar = ProgressBar.new()
+	health_bar.name = "HealthBar_%s" % character.id
+	health_bar.custom_minimum_size = Vector2(HEALTH_BAR_WIDTH, HEALTH_BAR_HEIGHT)
+	# Position is set manually in add_character() and move_character()
+	health_bar.max_value = character.maxHP
+	health_bar.value = character.currentHP
+	health_bar.show_percentage = false
+	health_bar.visible = false  # Hidden by default - only show when selected
+
+	# Style the health bar - dark background
+	var style_bg = StyleBoxFlat.new()
+	style_bg.bg_color = Color(0.2, 0.2, 0.2, 0.8)  # Dark gray background
+	health_bar.add_theme_stylebox_override("background", style_bg)
+
+	# Green foreground (friendly characters use green instead of red)
+	var style_fg = StyleBoxFlat.new()
+	style_fg.bg_color = Color(0.2, 1.0, 0.2, 1.0)  # Green for healthy characters
+	health_bar.add_theme_stylebox_override("fill", style_fg)
+
+	return health_bar
+
+## Update health bar for a character
+## @param character: The character whose health bar to update
+func update_health_bar(character: Character) -> void:
+	if not character_health_bars.has(character.id):
+		return
+
+	var health_bar = character_health_bars[character.id]
+	health_bar.value = character.currentHP
+
+	# Change color based on HP percentage (Green → Yellow → Red)
+	var hp_percent = character.get_hp_percentage()
+	var style_fg = StyleBoxFlat.new()
+
+	if hp_percent > 0.6:
+		style_fg.bg_color = Color(0.2, 1.0, 0.2, 1.0)  # Green (healthy)
+	elif hp_percent > 0.3:
+		style_fg.bg_color = Color(1.0, 1.0, 0.0, 1.0)  # Yellow (damaged)
+	else:
+		style_fg.bg_color = Color(1.0, 0.2, 0.2, 1.0)  # Red (critical)
+
+	health_bar.add_theme_stylebox_override("fill", style_fg)
 
 ## Move a character to a new coordinate
 func move_character(character_id: String, new_coordinate: HexCoordinate) -> bool:
@@ -216,6 +285,11 @@ func move_character(character_id: String, new_coordinate: HexCoordinate) -> bool
 		if selection_highlights.has(character_id):
 			var highlight = selection_highlights[character_id]
 			highlight.position = world_pos
+
+		# Part 3: Also move health bar
+		if character_health_bars.has(character_id):
+			var health_bar = character_health_bars[character_id]
+			health_bar.position = world_pos + Vector2(-HEALTH_BAR_WIDTH / 2, HEALTH_BAR_OFFSET_Y)
 
 	print("✓ Moved character '%s' from %s to %s" % [character.name, old_coordinate, new_coordinate])
 	return true
@@ -286,6 +360,10 @@ func select_character(character_id: String) -> bool:
 	if selection_highlights.has(character_id):
 		selection_highlights[character_id].visible = true
 
+	# Part 3: Show health bar when selected
+	if character_health_bars.has(character_id):
+		character_health_bars[character_id].visible = true
+
 	var character = characters[character_id]
 	print("✓ Selected character: %s" % character.name)
 	return true
@@ -298,6 +376,10 @@ func deselect_character() -> void:
 	# Hide highlight
 	if selection_highlights.has(selected_character_id):
 		selection_highlights[selected_character_id].visible = false
+
+	# Part 3: Hide health bar when deselected
+	if character_health_bars.has(selected_character_id):
+		character_health_bars[selected_character_id].visible = false
 
 	print("✓ Deselected character")
 	selected_character_id = ""
