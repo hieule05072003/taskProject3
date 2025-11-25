@@ -23,6 +23,11 @@ var harvesting_system: HarvestingSystem = null
 var resource_renderer: ResourceRenderer = null
 var character_manager: CharacterManager = null
 
+## === Part 3: Combat and Enemy System ===
+var enemy_manager: EnemyManager = null
+var enemy_renderer: EnemyRenderer = null
+var combat_system: CombatSystem = null
+
 ## Simple UI (new clean approach)
 var resource_counter_label: Label = null
 var harvest_progress_label: Label = null
@@ -40,6 +45,16 @@ var char_info_name_label: Label = null
 var char_info_position_label: Label = null
 var char_info_abilities_label: Label = null
 var char_info_assignment_label: Label = null
+
+## === Victory UI ===
+var objectives_label: Label = null
+var victory_panel: PanelContainer = null
+var victory_label: Label = null
+var next_level_button: Button = null
+
+## === Debug UI ===
+var debug_panel: PanelContainer = null
+var debug_info_label: Label = null
 
 ## Current generation mode
 enum GenerationMode { ISLAND, NOISE, CLUSTERED, CHECKERBOARD, TEST_PATTERN }
@@ -273,10 +288,33 @@ func setup_part2_systems() -> void:
 	add_child(character_manager)
 	print("  ✓ CharacterManager created and initialized")
 
+	# Create EnemyManager node
+	enemy_manager = EnemyManager.new()
+	enemy_manager.name = "EnemyManager"
+	add_child(enemy_manager)
+	print("  ✓ EnemyManager created and initialized")
+
+	# Create EnemyRenderer node
+	enemy_renderer = EnemyRenderer.new()
+	enemy_renderer.name = "EnemyRenderer"
+	enemy_renderer.setup(hex_tilemap, tile_map_layer)
+	add_child(enemy_renderer)
+	print("  ✓ EnemyRenderer created and initialized")
+
+	# Create CombatSystem node
+	combat_system = CombatSystem.new()
+	combat_system.name = "CombatSystem"
+	combat_system.enemy_manager = enemy_manager
+	add_child(combat_system)
+	print("  ✓ CombatSystem created and initialized")
+
 	# Connect TurnManager to our systems
 	TurnManager.character_manager = character_manager
 	TurnManager.harvesting_system = harvesting_system
-	print("  ✓ TurnManager connected to systems")
+	TurnManager.combat_system = combat_system
+	TurnManager.enemy_manager = enemy_manager
+	TurnManager.resource_manager = resource_manager
+	print("  ✓ TurnManager connected to all systems")
 
 	# Create NEW simple UI with CanvasLayer (stays fixed on screen!)
 	print("\n  [UI] Creating simple resource counter...")
@@ -409,6 +447,70 @@ func setup_part2_systems() -> void:
 	ui_canvas.add_child(character_info_panel)
 	print("  ✓ Character info panel created (right side, initially hidden)")
 
+	# Create objectives tracker (top-right, below upkeep)
+	objectives_label = Label.new()
+	objectives_label.position = Vector2(viewport_size.x - 220, 80)
+	objectives_label.add_theme_font_size_override("font_size", 16)
+	objectives_label.add_theme_color_override("font_color", Color.YELLOW)
+	objectives_label.text = "Objectives:\nResources: 0\nEnemies: 0"
+	ui_canvas.add_child(objectives_label)
+	print("  ✓ Objectives tracker created (top-right)")
+
+	# Create victory panel (center screen, initially hidden)
+	victory_panel = PanelContainer.new()
+	victory_panel.position = Vector2(viewport_size.x / 2 - 200, viewport_size.y / 2 - 150)
+	victory_panel.custom_minimum_size = Vector2(400, 300)
+	victory_panel.visible = false
+
+	var victory_vbox = VBoxContainer.new()
+	victory_panel.add_child(victory_vbox)
+
+	victory_label = Label.new()
+	victory_label.text = "LEVEL COMPLETE!"
+	victory_label.add_theme_font_size_override("font_size", 36)
+	victory_label.add_theme_color_override("font_color", Color.YELLOW)
+	victory_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	victory_vbox.add_child(victory_label)
+
+	# Spacer
+	var victory_spacer = Control.new()
+	victory_spacer.custom_minimum_size = Vector2(0, 40)
+	victory_vbox.add_child(victory_spacer)
+
+	next_level_button = Button.new()
+	next_level_button.text = "NEXT LEVEL"
+	next_level_button.custom_minimum_size = Vector2(200, 60)
+	next_level_button.add_theme_font_size_override("font_size", 24)
+	next_level_button.pressed.connect(_on_next_level_pressed)
+	victory_vbox.add_child(next_level_button)
+
+	ui_canvas.add_child(victory_panel)
+	print("  ✓ Victory panel created (center screen, initially hidden)")
+
+	# Create debug panel (top-left, toggleable with F12)
+	debug_panel = PanelContainer.new()
+	debug_panel.position = Vector2(10, 120)
+	debug_panel.custom_minimum_size = Vector2(300, 250)
+	debug_panel.visible = false  # Hidden by default
+
+	var debug_vbox = VBoxContainer.new()
+	debug_panel.add_child(debug_vbox)
+
+	var debug_title = Label.new()
+	debug_title.text = "=== DEBUG INFO ==="
+	debug_title.add_theme_font_size_override("font_size", 16)
+	debug_title.add_theme_color_override("font_color", Color.CYAN)
+	debug_vbox.add_child(debug_title)
+
+	debug_info_label = Label.new()
+	debug_info_label.add_theme_font_size_override("font_size", 12)
+	debug_info_label.add_theme_color_override("font_color", Color.WHITE)
+	debug_info_label.text = "Press F12 to toggle\nPress F11 for full status"
+	debug_vbox.add_child(debug_info_label)
+
+	ui_canvas.add_child(debug_panel)
+	print("  ✓ Debug panel created (F12 to toggle)")
+
 	print("  ✓ Turn system UI complete")
 
 	# Place test resources on the map
@@ -418,6 +520,18 @@ func setup_part2_systems() -> void:
 	# Render resource sprites
 	resource_renderer.render_all_resources()
 	print("  ✓ Resource sprites rendered")
+
+	# Place monsters on the map
+	place_level_monsters(GameStatus.level)
+	print("  ✓ Monsters placed for level %d" % GameStatus.level)
+
+	# Initialize victory objectives
+	if resource_manager and enemy_manager:
+		VictoryManager.initialize_level_objectives(
+			resource_manager.get_resource_count(),
+			enemy_manager.get_enemy_count()
+		)
+		print("  ✓ Victory objectives initialized")
 
 	# Connect signals
 	var game_status_node = get_node("/root/GameStatus")
@@ -440,6 +554,17 @@ func setup_part2_systems() -> void:
 	TurnManager.execution_completed.connect(_on_execution_completed)
 	TurnManager.game_over.connect(_on_game_over)
 	print("  ✓ Connected to TurnManager signals")
+
+	# Connect CombatSystem signals
+	combat_system.enemy_defeated.connect(_on_enemy_defeated)
+	combat_system.character_defeated.connect(_on_character_defeated)
+	combat_system.attack_executed.connect(_on_attack_executed)
+	print("  ✓ Connected to CombatSystem signals")
+
+	# Connect VictoryManager signals
+	VictoryManager.victory_achieved.connect(_on_victory_achieved)
+	VictoryManager.objective_updated.connect(_on_objectives_updated)
+	print("  ✓ Connected to VictoryManager signals")
 
 	# Start the turn system
 	TurnManager.start_game()
@@ -727,6 +852,27 @@ func _process(delta: float) -> void:
 			GameStatus.gold
 		]
 
+	# Update objectives tracker
+	update_objectives_display()
+
+	# Update debug panel if visible
+	if debug_panel and debug_panel.visible and debug_info_label:
+		var debug_info = DebugManager.get_debug_info()
+		var char_count = character_manager.get_character_count() if character_manager else 0
+		var enemy_count = enemy_manager.get_alive_enemy_count() if enemy_manager else 0
+		var res_count = resource_manager.get_resource_count() if resource_manager else 0
+
+		debug_info_label.text = "FPS: %.1f\nPhase: %s\nTurn: %d\n\nCharacters: %d\nEnemies: %d\nResources: %d\n\nErrors: %d\nWarnings: %d" % [
+			debug_info["fps"],
+			debug_info["phase"],
+			debug_info["turn"],
+			char_count,
+			enemy_count,
+			res_count,
+			debug_info["errors"],
+			debug_info["warnings"]
+		]
+
 	# Handle camera movement
 	handle_camera_movement(delta)
 
@@ -768,6 +914,39 @@ func handle_input() -> void:
 		else:
 			print("Exiting...")
 			get_tree().quit()
+
+	# === DEBUG SHORTCUTS ===
+	# F12 - Toggle debug panel
+	if Input.is_action_just_pressed("ui_page_down") or Input.is_key_pressed(KEY_F12):
+		if debug_panel:
+			debug_panel.visible = !debug_panel.visible
+			DebugManager.debug_log("Debug panel toggled: %s" % ("VISIBLE" if debug_panel.visible else "HIDDEN"))
+
+	# F11 - Print full game state
+	if Input.is_key_pressed(KEY_F11):
+		DebugManager.print_game_state()
+		if character_manager:
+			DebugManager.print_characters(character_manager)
+		if enemy_manager:
+			DebugManager.print_enemies(enemy_manager)
+		if resource_manager:
+			DebugManager.print_resources(resource_manager)
+
+	# F10 - Spawn test enemy at random location (debug)
+	if Input.is_key_pressed(KEY_F10):
+		spawn_test_enemy()
+
+	# F9 - Heal all characters to full HP (debug)
+	if Input.is_key_pressed(KEY_F9):
+		heal_all_characters()
+
+	# F8 - Add resources cheat (debug)
+	if Input.is_key_pressed(KEY_F8):
+		GameStatus.add_food(50)
+		GameStatus.add_wood(50)
+		GameStatus.add_gold(50)
+		DebugManager.debug_log("DEBUG CHEAT: Added 50 of each resource")
+		print("[DEBUG] Resources added: +50 Food, +50 Wood, +50 Gold")
 
 	# G - Part 2: Print GameStatus
 	if Input.is_key_pressed(KEY_G):
@@ -1039,6 +1218,42 @@ func assign_resource_to_character(character: Character, resource: ResourceStatus
 
 	return true
 
+## Assign an enemy to a character for combat
+## @param character: Character to assign enemy to
+## @param enemy: Enemy to assign
+## @returns: true if assignment successful
+func assign_enemy_to_character(character: Character, enemy: Enemy) -> bool:
+	if not character or not enemy:
+		return false
+
+	# Validate: Enemy must be adjacent (distance <= 1)
+	var distance = character.current_coordinate.distance_to(enemy.current_coordinate)
+	if distance > 1:
+		print("==> Cannot assign enemy - not adjacent (distance: %d)" % distance)
+		return false
+
+	# Validate: Character must be Hunter or Chopper (can fight)
+	var char_class = character.character_class if "character_class" in character else ""
+	if char_class != "Hunter" and char_class != "Chopper":
+		print("==> Cannot assign enemy - %s cannot fight (only Hunter/Chopper can)" % char_class)
+		return false
+
+	# Assign enemy
+	character.assigned_enemy = enemy
+	print("==> Assigned enemy to %s for combat at (%d, %d)" % [
+		char_class,
+		enemy.current_coordinate.q,
+		enemy.current_coordinate.r
+	])
+
+	# Update visual feedback (TODO: highlight enemy in red)
+	# enemy_renderer.update_assignment_highlight(enemy)
+
+	# Update character info panel
+	update_character_info_panel(character)
+
+	return true
+
 ## Phase 5: Update character info panel with character details
 ## @param character: Character to display info for
 func update_character_info_panel(character: Character) -> void:
@@ -1069,8 +1284,17 @@ func update_character_info_panel(character: Character) -> void:
 		"✓" if can_mine else "✗"
 	]
 
-	# Update assignment
-	if character.assigned_resource:
+	# Update assignment (resource or enemy)
+	if character.assigned_enemy:
+		var enemy = character.assigned_enemy
+		var distance = character.current_coordinate.distance_to(enemy.current_coordinate)
+		char_info_assignment_label.text = "Assigned:\n→ ENEMY at (%d, %d)\n  Distance: %d hex" % [
+			enemy.current_coordinate.q,
+			enemy.current_coordinate.r,
+			distance
+		]
+		char_info_assignment_label.add_theme_color_override("font_color", Color.RED)
+	elif character.assigned_resource:
 		var resource = character.assigned_resource
 		var distance = character.current_coordinate.distance_to(resource.coordinate)
 		char_info_assignment_label.text = "Assigned:\n→ %s at (%d, %d)\n  Distance: %d hex" % [
@@ -1081,7 +1305,7 @@ func update_character_info_panel(character: Character) -> void:
 		]
 		char_info_assignment_label.add_theme_color_override("font_color", Color.LIGHT_GREEN)
 	else:
-		char_info_assignment_label.text = "No resource assigned"
+		char_info_assignment_label.text = "No assignment"
 		char_info_assignment_label.add_theme_color_override("font_color", Color.GRAY)
 
 ## Phase 5: Hide character info panel
@@ -1134,7 +1358,15 @@ func handle_tile_click(screen_pos: Vector2) -> void:
 				if assign_resource_to_character(selected_char, resource):
 					return  # Resource assigned, done
 
-			# No resource or assignment failed, try to move character instead
+			# Check if there's an enemy at this coordinate
+			if enemy_manager:
+				var enemy = enemy_manager.find_enemy_at_coordinate(coord)
+				if enemy and enemy.is_alive():
+					# Try to assign enemy to character for combat
+					if assign_enemy_to_character(selected_char, enemy):
+						return  # Enemy assigned, done
+
+			# No resource/enemy or assignment failed, try to move character instead
 			if character_renderer.move_selected_character_to(coord):
 				print("==> Moved %s to (%d, %d)" % [selected_char.name, coord.q, coord.r])
 
@@ -1204,3 +1436,232 @@ func generate_random_maps(count: int = 3) -> void:
 	# Refresh coordinate display if visible
 	if coordinate_display.is_visible:
 		coordinate_display.refresh()
+
+## ====================================================
+## COMBAT & VICTORY SYSTEM HANDLERS (Phase 3)
+## ====================================================
+
+## Signal handler: When enemy is defeated
+func _on_enemy_defeated(enemy: Enemy) -> void:
+	print("[Main] Enemy defeated: %s" % enemy.name)
+	
+	# Update enemy renderer with death animation
+	if enemy_renderer:
+		enemy_renderer.update_health_bar(enemy)
+		enemy_renderer.play_death_animation(enemy)
+	
+	# Update objectives
+	update_objectives_display()
+
+## Signal handler: When character is defeated
+func _on_character_defeated(character: Character) -> void:
+	print("[Main] Character defeated: %s" % character.name)
+	
+	# TODO: Play character death animation
+	# For now, just remove from renderer
+	if character_renderer:
+		character_renderer.remove_character(character.id)
+	
+	# Check if all characters dead = game over
+	if character_manager and character_manager.get_character_count() == 0:
+		print("[Main] All characters defeated - GAME OVER!")
+
+## Signal handler: When attack is executed
+func _on_attack_executed(action_number: int, attacker, defender, damage: int, is_counterattack: bool) -> void:
+	# Update health bars
+	if defender is Enemy:  # Check if defender is an Enemy
+		if enemy_renderer:
+			enemy_renderer.update_health_bar(defender)
+	# Note: Character health bars could be updated here if we had a character health bar renderer
+
+## Signal handler: When victory is achieved
+func _on_victory_achieved(level: int) -> void:
+	print("[Main] VICTORY! Level %d complete!" % level)
+	
+	# Show victory panel
+	if victory_panel and victory_label:
+		victory_panel.visible = true
+		victory_label.text = "LEVEL %d COMPLETE!" % level
+	
+	# Disable execute turn button
+	if execute_turn_button:
+		execute_turn_button.disabled = true
+
+## Signal handler: When objectives are updated
+func _on_objectives_updated(resources_remaining: int, enemies_remaining: int) -> void:
+	update_objectives_display()
+
+## Update the objectives display
+func update_objectives_display() -> void:
+	if not objectives_label:
+		return
+	
+	var resources = resource_manager.get_resource_count() if resource_manager else 0
+	var enemies = enemy_manager.get_alive_enemy_count() if enemy_manager else 0
+	
+	objectives_label.text = "Objectives:\nResources: %d\nEnemies: %d" % [resources, enemies]
+	
+	# Change color when objectives complete
+	if resources == 0 and enemies == 0:
+		objectives_label.add_theme_color_override("font_color", Color.GREEN)
+	else:
+		objectives_label.add_theme_color_override("font_color", Color.YELLOW)
+
+## Signal handler: When "Next Level" button is pressed
+func _on_next_level_pressed() -> void:
+	print("[Main] Next Level button pressed")
+	
+	# Hide victory panel
+	if victory_panel:
+		victory_panel.visible = false
+	
+	# Advance to next level
+	GameStatus.next_level()
+	LevelManager.advance_to_next_level()
+	
+	# TODO: Generate new map for next level
+	# For now, just restart turn 1 with current map
+	TurnManager.current_turn = 1
+	TurnManager.current_phase = TurnManager.GamePhase.PLANNING
+	
+	# Enable execute button
+	if execute_turn_button:
+		execute_turn_button.disabled = false
+	
+	print("[Main] Level %d started" % GameStatus.level)
+
+## Place monsters on the map for current level
+func place_level_monsters(level: int) -> void:
+	if not enemy_manager or not enemy_renderer:
+		print("[Main] ERROR: Enemy systems not initialized!")
+		return
+	
+	var monster_count = 2 + (level - 1) * 2  # Level 1: 2, Level 2: 4, Level 3: 6...
+	print("[Main] Placing %d monsters for level %d..." % [monster_count, level])
+	
+	for i in range(monster_count):
+		# Find random valid coordinate (not too close to starting area)
+		var coord = get_random_monster_spawn_coordinate()
+		if not coord:
+			print("[Main] WARNING: Could not find valid spawn for monster %d" % i)
+			continue
+		
+		# Create enemy
+		var enemy = Enemy.new(
+			"enemy_level%d_%d" % [level, i],
+			"Monster",
+			"res://Character/Enemy/Torch_Red.png",
+			coord
+		)
+		
+		# Scale HP and damage with level
+		enemy.maxHP = 50 + (level - 1) * 10  # Level 1: 50 HP, Level 2: 60 HP...
+		enemy.currentHP = enemy.maxHP
+		enemy.attackDamage = 8 + (level - 1) * 2  # Level 1: 8 dmg, Level 2: 10 dmg...
+		
+		# Add to managers
+		enemy_manager.add_enemy(enemy)
+		enemy_renderer.add_enemy(enemy)
+	
+	print("[Main] Placed %d monsters" % monster_count)
+
+## Get a random coordinate for monster spawn (away from player start)
+func get_random_monster_spawn_coordinate() -> HexCoordinate:
+	var attempts = 0
+	var max_attempts = 50
+	
+	while attempts < max_attempts:
+		var q = randi_range(0, 19)
+		var r = randi_range(0, 19)
+		var coord = HexCoordinate.new(q, r)
+		
+		# Check if tile is walkable
+		var tile = hex_tilemap.get_tile_info(coord)
+		if not tile or not tile.is_walkable():
+			attempts += 1
+			continue
+		
+		# Check if tile is occupied
+		if tile.is_occupied():
+			attempts += 1
+			continue
+		
+		# Check distance from player starting area (9-11, 10)
+		var dist_from_start = min(
+			coord.distance_to(HexCoordinate.new(9, 10)),
+			coord.distance_to(HexCoordinate.new(10, 10)),
+			coord.distance_to(HexCoordinate.new(11, 10))
+		)
+		
+		# Must be at least 5 tiles away from starting area
+		if dist_from_start >= 5:
+			return coord
+		
+		attempts += 1
+	
+	return null  # Failed to find valid spawn
+
+## ====================================================
+## DEBUG HELPER FUNCTIONS
+## ====================================================
+
+## Spawn a test enemy at a random location (debug function)
+func spawn_test_enemy() -> void:
+	if not enemy_manager or not enemy_renderer:
+		DebugManager.log_error("Cannot spawn test enemy - enemy systems not initialized")
+		return
+
+	# Find random spawn location
+	var coord = get_random_monster_spawn_coordinate()
+	if not coord:
+		DebugManager.log_warning("Could not find valid spawn location for test enemy")
+		return
+
+	# Create test enemy
+	var test_id = "debug_enemy_%d" % Time.get_ticks_msec()
+	var enemy = Enemy.new(
+		test_id,
+		"DEBUG Monster",
+		"res://Character/Enemy/Torch_Red.png",
+		coord
+	)
+
+	# Standard stats
+	enemy.maxHP = 50
+	enemy.currentHP = 50
+	enemy.attackDamage = 8
+
+	# Add to managers
+	enemy_manager.add_enemy(enemy)
+	enemy_renderer.add_enemy(enemy)
+
+	DebugManager.debug_log("DEBUG: Spawned test enemy at (%d, %d)" % [coord.q, coord.r])
+	print("[DEBUG] Test enemy spawned at (%d, %d)" % [coord.q, coord.r])
+
+## Heal all characters to full HP (debug function)
+func heal_all_characters() -> void:
+	if not character_manager:
+		DebugManager.log_error("Cannot heal characters - character_manager not initialized")
+		return
+
+	var characters = character_manager.get_all_characters()
+	var healed_count = 0
+
+	for character in characters:
+		if "currentHP" in character and "maxHP" in character:
+			var hp_before = character.currentHP
+			character.currentHP = character.maxHP
+			if hp_before < character.maxHP:
+				healed_count += 1
+				DebugManager.debug_log("Healed %s: %d → %d HP" % [
+					character.name,
+					hp_before,
+					character.currentHP
+				])
+
+	if healed_count > 0:
+		print("[DEBUG] Healed %d characters to full HP" % healed_count)
+	else:
+		print("[DEBUG] All characters already at full HP")
+
+	DebugManager.debug_log("DEBUG: Heal all characters - healed %d characters" % healed_count)

@@ -17,6 +17,7 @@ enum GamePhase {
 	PLANNING,    # Player positions characters and assigns targets
 	EXECUTING,   # Characters perform their 7 actions
 	RESOLUTION,  # Pay upkeep, check win/loss, prepare next turn
+	VICTORY,     # Level complete - waiting for next level
 	GAME_OVER    # Game ended (win or loss)
 }
 
@@ -28,6 +29,9 @@ var is_executing: bool = false
 # References (set by Main scene)
 var character_manager = null
 var harvesting_system = null
+var combat_system = null
+var enemy_manager = null
+var resource_manager = null
 
 # Debug settings
 const DEBUG_MODE = true
@@ -110,51 +114,81 @@ func _execute_all_actions() -> void:
 		execution_completed.emit()
 		return
 
-	# For each character, determine what they will do
+	# For each character, determine what they will do (combat, harvest, or idle)
 	var execution_plan = {}
 	for character in characters:
+		var target_enemy = character.assigned_enemy if "assigned_enemy" in character else null
 		var target_resource = character.assigned_resource if "assigned_resource" in character else null
-		if target_resource:
+
+		if target_enemy:
+			_debug_log("Character at %s assigned to attack enemy at %s" % [character.position, target_enemy.position])
+			execution_plan[character] = {"type": "combat", "target": target_enemy}
+		elif target_resource:
 			_debug_log("Character at %s assigned to harvest resource at %s" % [character.position, target_resource.position])
-			execution_plan[character] = target_resource
+			execution_plan[character] = {"type": "harvest", "target": target_resource}
 		else:
-			_debug_log("Character at %s has no assigned resource - will idle" % character.position)
-			execution_plan[character] = null
+			_debug_log("Character at %s has no assignment - will idle" % character.position)
+			execution_plan[character] = {"type": "idle", "target": null}
 
 	# Execute 7 actions for all characters simultaneously
 	for action_num in range(1, 8):  # Actions 1-7
 		_debug_log("--- Action %d/7 ---" % action_num)
 
 		for character in characters:
-			var target = execution_plan[character]
-			if target and ("exists" in target) and target.exists == true:
-				# Harvest the resource
-				var yield_amount = harvesting_system.execute_single_harvest_action(character, target)
-				var char_type = character.character_class if "character_class" in character else "Character"
-				var res_type = target.get_resource_name() if target.has_method("get_resource_name") else "resource"
-				_debug_log("  %s: Harvested %d from %s at %s" % [
-					char_type,
-					yield_amount,
-					res_type,
-					target.position
-				])
+			var plan = execution_plan[character]
+			var char_type = character.character_class if "character_class" in character else "Character"
 
-				# Check if resource depleted
-				if ("actions_remaining" in target) and target.actions_remaining <= 0:
-					_debug_log("  !!! Resource at %s depleted !!!" % target.position)
-					# Mark as no longer valid for other characters
-					for char in characters:
-						if execution_plan[char] == target:
-							execution_plan[char] = null
-							_debug_log("  Character at %s will now idle for remaining actions" % char.position)
-			else:
-				# Character is idling
-				var char_type = character.character_class if "character_class" in character else "Character"
-				_debug_log("  %s at %s: Idling (action %d/7)" % [
-					char_type,
-					character.position,
-					action_num
-				])
+			match plan["type"]:
+				"combat":
+					var target_enemy = plan["target"]
+					if target_enemy and target_enemy.is_alive():
+						# Execute combat action
+						var damage = combat_system.execute_single_attack_action(character, target_enemy)
+						_debug_log("  %s: Attacked enemy for %d damage (Enemy HP: %d/%d)" % [
+							char_type,
+							damage,
+							target_enemy.currentHP,
+							target_enemy.maxHP
+						])
+
+						# Check if enemy died
+						if target_enemy.is_dead:
+							_debug_log("  !!! Enemy defeated !!!")
+							# Switch to idle for remaining actions
+							execution_plan[character] = {"type": "idle", "target": null}
+					else:
+						# Enemy already dead, idle
+						_debug_log("  %s at %s: Idling (enemy already defeated)" % [char_type, character.position])
+
+				"harvest":
+					var target = plan["target"]
+					if target and ("exists" in target) and target.exists == true:
+						# Harvest the resource
+						var yield_amount = harvesting_system.execute_single_harvest_action(character, target)
+						var res_type = target.get_resource_name() if target.has_method("get_resource_name") else "resource"
+						_debug_log("  %s: Harvested %d from %s at %s" % [
+							char_type,
+							yield_amount,
+							res_type,
+							target.position
+						])
+
+						# Check if resource depleted
+						if ("actions_remaining" in target) and target.actions_remaining <= 0:
+							_debug_log("  !!! Resource at %s depleted !!!" % target.position)
+							# Switch to idle for remaining actions
+							execution_plan[character] = {"type": "idle", "target": null}
+					else:
+						# Resource already gone, idle
+						_debug_log("  %s at %s: Idling (resource already depleted)" % [char_type, character.position])
+
+				"idle":
+					# Character is idling
+					_debug_log("  %s at %s: Idling (action %d/7)" % [
+						char_type,
+						character.position,
+						action_num
+					])
 
 		# Emit signal for UI update
 		action_executed.emit(action_num)
@@ -187,8 +221,14 @@ func _resolve_turn() -> void:
 		_end_game("Out of Food! You need to gather more food to feed your team.")
 		return
 
-	# Check win condition (TODO: implement when defined)
-	# For now, just log resources
+	# Check victory condition (all resources + all enemies gone)
+	if resource_manager and enemy_manager:
+		if VictoryManager.check_victory_condition(resource_manager, enemy_manager):
+			_debug_log("!!! VICTORY CONDITION MET !!!")
+			await _achieve_victory()
+			return
+
+	# Log current state
 	_debug_log("Current resources: Food=%d, Wood=%d, Gold=%d" % [
 		GameStatus.food,
 		GameStatus.wood,
@@ -222,6 +262,25 @@ func _end_game(reason: String) -> void:
 
 	_change_phase(GamePhase.GAME_OVER)
 	game_over.emit(reason)
+
+
+## Achieve victory (level complete)
+func _achieve_victory() -> void:
+	_debug_log("=== LEVEL COMPLETE ===")
+	_debug_log("Level %d completed on turn %d" % [GameStatus.level, current_turn])
+	_debug_log("Resources: Food=%d, Wood=%d, Gold=%d" % [
+		GameStatus.food,
+		GameStatus.wood,
+		GameStatus.gold
+	])
+
+	_change_phase(GamePhase.VICTORY)
+
+	# Notify VictoryManager to display victory screen
+	VictoryManager.display_victory_screen(GameStatus.level)
+
+	# Note: Main scene will handle "Next Level" button
+	# which will call start_next_level() to advance
 
 
 ## Change game phase with logging

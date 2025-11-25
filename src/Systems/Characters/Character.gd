@@ -38,6 +38,9 @@ var character_class: String = "Allrounder"
 ## Assigned resource for this turn (set during planning phase)
 var assigned_resource = null
 
+## Assigned enemy for combat this turn (set during planning phase)
+var assigned_enemy = null
+
 ## === Part 2: Character Attributes ===
 
 ## Current hit points
