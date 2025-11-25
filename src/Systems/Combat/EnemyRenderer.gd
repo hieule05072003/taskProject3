@@ -29,7 +29,7 @@ var enemy_containers: Dictionary = {}
 var enemies: Dictionary = {}
 
 ## Target size for enemy sprites (in pixels)
-const TARGET_SIZE = 60.0
+const TARGET_SIZE = 70.0  # Match character size
 
 ## Health bar settings
 const HEALTH_BAR_WIDTH = 50.0
@@ -76,11 +76,36 @@ func add_enemy(enemy: Enemy) -> void:
 	sprite.texture = load(enemy.sprite_path)
 
 	if sprite.texture:
-		# Scale sprite to fit target size
 		var texture_size = sprite.texture.get_size()
-		var max_dimension = max(texture_size.x, texture_size.y)
-		var scale_factor = TARGET_SIZE / max_dimension
-		sprite.scale = Vector2(scale_factor, scale_factor)
+
+		# Detect grid sprite sheet (like Torch_Red.png: 7×5 grid = 448×400)
+		# Check if texture is large and roughly square (grid layout)
+		if texture_size.x > 256 and texture_size.y > 256:
+			# Assume 7×5 grid for Torch_Red.png
+			var grid_cols = 7
+			var grid_rows = 5
+			var frame_width = texture_size.x / grid_cols   # 448/7 = 64
+			var frame_height = texture_size.y / grid_rows  # 400/5 = 80
+
+			# Extract FIRST FRAME ONLY (top-left)
+			sprite.region_enabled = true
+			sprite.region_rect = Rect2(0, 0, frame_width, frame_height)
+
+			# Scale the individual frame to target size
+			var scale_factor = TARGET_SIZE / frame_width  # 70/64 = 1.094
+			sprite.scale = Vector2(scale_factor, scale_factor)
+
+			# Debug logging
+			_debug_log("Sprite sheet detected: %dx%d" % [texture_size.x, texture_size.y])
+			_debug_log("Grid: %dx%d, Frame: %dx%d" % [grid_cols, grid_rows, frame_width, frame_height])
+			_debug_log("Region: %s, Scale: %.3f" % [sprite.region_rect, scale_factor])
+		else:
+			# Single sprite - use original logic
+			var max_dimension = max(texture_size.x, texture_size.y)
+			var scale_factor = TARGET_SIZE / max_dimension
+			sprite.scale = Vector2(scale_factor, scale_factor)
+
+			_debug_log("Single sprite: %dx%d, Scale: %.3f" % [texture_size.x, texture_size.y, scale_factor])
 
 	container.add_child(sprite)
 	enemy_sprites[enemy.id] = sprite

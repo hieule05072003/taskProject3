@@ -584,8 +584,8 @@ func place_test_resources() -> void:
 
 	# Phase 4: Clustered resource placement
 	# 70-80% in clusters, 20-30% scattered
-	var num_clusters = 8  # 8 clusters of 2-3 resources each = 16-24 resources (70-80%)
-	var num_scattered = 8  # 8 scattered resources (20-30%)
+	var num_clusters = 1  # Just 1 cluster for testing (2-3 resources total)
+	var num_scattered = 0  # No scattered resources for testing
 
 	# Place clusters
 	var clustered_count = place_clustered_resources(num_clusters)

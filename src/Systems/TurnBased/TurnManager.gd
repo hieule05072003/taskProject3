@@ -197,6 +197,13 @@ func _execute_all_actions() -> void:
 		await get_tree().create_timer(0.3).timeout
 
 	_debug_log(">>> Execution Phase Completed <<<")
+
+	# Clear all character assignments for next turn
+	_debug_log("Clearing character assignments for next turn...")
+	for character in characters:
+		character.assigned_resource = null
+		character.assigned_enemy = null
+
 	is_executing = false
 	execution_completed.emit()
 
