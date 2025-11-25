@@ -1510,25 +1510,115 @@ func update_objectives_display() -> void:
 ## Signal handler: When "Next Level" button is pressed
 func _on_next_level_pressed() -> void:
 	print("[Main] Next Level button pressed")
-	
-	# Hide victory panel
+
+	# PHASE 1: Hide UI and advance game state
 	if victory_panel:
 		victory_panel.visible = false
-	
-	# Advance to next level
+
 	GameStatus.next_level()
 	LevelManager.advance_to_next_level()
-	
-	# TODO: Generate new map for next level
-	# For now, just restart turn 1 with current map
 	TurnManager.current_turn = 1
 	TurnManager.current_phase = TurnManager.GamePhase.PLANNING
-	
+
+	print("[Main] === LEVEL %d STARTING ===" % GameStatus.level)
+
+	# PHASE 2: Clear all game entities
+	print("[Main] Clearing old entities...")
+
+	# Clear enemies
+	if enemy_renderer:
+		enemy_renderer.clear_all()
+	if enemy_manager:
+		enemy_manager.clear_all()
+
+	# Clear resources
+	if resource_renderer:
+		resource_renderer.clear_all_sprites()
+	if resource_manager:
+		resource_manager.clear_all_resources()
+
+	print("[Main] ✓ Cleared enemies and resources")
+
+	# PHASE 3: Regenerate map with unique seed
+	print("[Main] Regenerating map...")
+
+	var seed_value = LevelManager.generate_seed_for_level(GameStatus.level)
+	print("[Main] Generated seed: %d" % seed_value)
+
+	# Use noise algorithm with seed for reproducible random maps
+	generator.generate_noise_map(hex_tilemap, seed_value)
+
+	# Re-render terrain and assets
+	renderer.render_tilemap()
+	asset_renderer.render_all_assets()
+
+	print("[Main] ✓ Map regenerated with seed %d" % seed_value)
+
+	# PHASE 4: Reset characters
+	print("[Main] Resetting characters...")
+
+	var characters = character_manager.get_all_characters()
+	for character in characters:
+		# Reset HP to maximum
+		character.currentHP = character.maxHP
+
+		# Reset position based on character type
+		var new_coord: HexCoordinate
+		if character.character_class == "Hunter":
+			new_coord = HexCoordinate.new(9, 10)
+		elif character.character_class == "Chopper":
+			new_coord = HexCoordinate.new(10, 10)
+		elif character.character_class == "Miner":
+			new_coord = HexCoordinate.new(11, 10)
+
+		# Update character coordinates
+		character.current_coordinate = new_coord
+		character.position = new_coord
+
+		# Update sprite position manually
+		var sprite = character_renderer.character_sprites.get(character.id)
+		if sprite:
+			var world_pos = tile_map_layer.map_to_local(Vector2i(new_coord.q, new_coord.r))
+			sprite.position = world_pos
+
+			# Also update highlight position if it exists
+			var highlight = character_renderer.selection_highlights.get(character.id)
+			if highlight:
+				highlight.position = world_pos
+
+		# Update tilemap owner
+		hex_tilemap.set_tile_info(new_coord, -1, character)
+
+		# Clear assignments
+		character.assigned_resource = null
+		character.assigned_enemy = null
+
+	print("[Main] ✓ Characters reset to starting positions with full HP")
+
+	# PHASE 5: Spawn new resources and enemies
+	print("[Main] Spawning new entities...")
+
+	# Spawn resources
+	place_test_resources()
+	resource_renderer.render_all_resources()
+
+	# Spawn enemies (scaled to level)
+	place_level_monsters(GameStatus.level)
+
+	print("[Main] ✓ Spawned resources and level %d enemies" % GameStatus.level)
+
+	# PHASE 6: Reinitialize victory objectives
+	var resource_count = resource_manager.get_resource_count()
+	var enemy_count = enemy_manager.get_alive_enemy_count()
+	VictoryManager.initialize_level_objectives(resource_count, enemy_count)
+
+	print("[Main] ✓ Victory objectives: %d resources, %d enemies" % [resource_count, enemy_count])
+
 	# Enable execute button
 	if execute_turn_button:
 		execute_turn_button.disabled = false
-	
-	print("[Main] Level %d started" % GameStatus.level)
+
+	print("[Main] === LEVEL %d READY ===" % GameStatus.level)
 
 ## Place monsters on the map for current level
 func place_level_monsters(level: int) -> void:
